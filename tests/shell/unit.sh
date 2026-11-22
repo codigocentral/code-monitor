@@ -3,6 +3,7 @@
 # Do not inherit publication endpoints, caller identity or token fixtures.
 unset GITHUB_REMOTE PUBLISH_BRANCH SUDO_USER UNIT_TOKEN
 set -u
+TMPDIR="${TMPDIR:-/tmp}"
 TASK_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 FIXTURE_ROOT="$(/usr/bin/mktemp -d "${TMPDIR%/}/monitor-unit.XXXXXX")"
 /bin/mkdir -p "$FIXTURE_ROOT/certs" "$FIXTURE_ROOT/default/certs"
@@ -17,6 +18,7 @@ has_call() { /usr/bin/grep -q -- "$1" "$FIXTURE_ROOT/calls"; }
 no_call() { ! has_call "$1"; }
 lacks() { ! /usr/bin/grep -q -- "$1" "$2"; }
 output() { /usr/bin/grep -q -- "$1" "$FIXTURE_ROOT/stdout"; }
+stderr_output() { /usr/bin/grep -q -- "$1" "$FIXTURE_ROOT/stderr"; }
 run_case() {
   local script="$1" expected="$2";shift 2
   : > "$FIXTURE_ROOT/calls"
@@ -267,5 +269,127 @@ UNIT_OS=Linux UNIT_ARCH=unsupported run_case install.sh 0
 UNIT_OS=Darwin UNIT_ARCH=unsupported run_case install.sh 0
 UNIT_OS=Unsupported run_case install.sh 1
 NO_RELEASE=1 run_case install.sh 0
+
+# Publish divergence guard: local temp git repositories only (no network).
+run_publish_git() {
+  local src_repo="$1" remote_repo="$2" expected="$3"; shift 3
+  (
+    builtin cd "$src_repo"
+    GITHUB_REMOTE="$remote_repo" \
+    PUBLISH_BRANCH="main" \
+    GIT_AUTHOR_NAME="Unit Test" \
+    GIT_AUTHOR_EMAIL="unit@example.com" \
+    GIT_COMMITTER_NAME="Unit Test" \
+    GIT_COMMITTER_EMAIL="unit@example.com" \
+    bash "$TASK_ROOT/scripts/publish-to-github.sh" "$@"
+  ) > "$FIXTURE_ROOT/stdout" 2> "$FIXTURE_ROOT/stderr"
+  local actual=$?
+  check test "$actual" = "$expected"
+  if builtin [ "$actual" != "$expected" ]; then /bin/cat "$FIXTURE_ROOT/stdout" "$FIXTURE_ROOT/stderr"; fi
+}
+git_commit_fixture() {
+  local repo="$1" msg="$2"
+  GIT_AUTHOR_NAME="Unit Test" \
+  GIT_AUTHOR_EMAIL="unit@example.com" \
+  GIT_COMMITTER_NAME="Unit Test" \
+  GIT_COMMITTER_EMAIL="unit@example.com" \
+  /usr/bin/git -C "$repo" commit --quiet -m "$msg"
+}
+git_log_has() { /usr/bin/git -C "$1" log -1 --format='%B' "$2" | /usr/bin/grep -Fq -- "$3"; }
+git_show_has() { /usr/bin/git -C "$1" show "$2" | /usr/bin/grep -Fq -- "$3"; }
+
+PUB_SRC="$FIXTURE_ROOT/pub-src"
+PUB_REMOTE="$FIXTURE_ROOT/pub-remote.git"
+/usr/bin/git init --quiet --initial-branch=main "$PUB_SRC"
+/usr/bin/git init --quiet --bare --initial-branch=main "$PUB_REMOTE"
+printf 'internal.md\n.publishignore\n' > "$PUB_SRC/.publishignore"
+printf 'GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3\n' > "$PUB_SRC/LICENSE"
+printf 'v1\n' > "$PUB_SRC/README.md"
+printf 'secret-internal-note\n' > "$PUB_SRC/internal.md"
+/usr/bin/git -C "$PUB_SRC" add -A
+git_commit_fixture "$PUB_SRC" "initial internal commit"
+
+# Initial publish pushes AGPL LICENSE, filters internal files, and writes trailer
+run_publish_git "$PUB_SRC" "$PUB_REMOTE" 0 --push
+check git_log_has "$PUB_REMOTE" main 'Published-By: scripts/publish-to-github.sh'
+check git_show_has "$PUB_REMOTE" main:LICENSE 'GNU AFFERO GENERAL PUBLIC LICENSE'
+check test -z "$(/usr/bin/git -C "$PUB_REMOTE" ls-tree --name-only main internal.md)"
+
+# Normal publish without GitHub divergence succeeds without override flag
+printf 'v2\n' > "$PUB_SRC/README.md"
+/usr/bin/git -C "$PUB_SRC" add README.md
+git_commit_fixture "$PUB_SRC" "update readme v2"
+run_publish_git "$PUB_SRC" "$PUB_REMOTE" 0
+run_publish_git "$PUB_SRC" "$PUB_REMOTE" 0 --push
+check git_show_has "$PUB_REMOTE" main:README.md 'v2'
+
+# Backward compatibility with legacy sync commits without Published-By trailer
+PUB_LEGACY="$FIXTURE_ROOT/pub-legacy"
+/usr/bin/git clone --quiet "$PUB_REMOTE" "$PUB_LEGACY"
+printf 'legacy\n' > "$PUB_LEGACY/README.md"
+/usr/bin/git -C "$PUB_LEGACY" add README.md
+git_commit_fixture "$PUB_LEGACY" "Sync from internal repository (1234567)"
+/usr/bin/git -C "$PUB_LEGACY" push --quiet origin main
+printf 'v3\n' > "$PUB_SRC/README.md"
+/usr/bin/git -C "$PUB_SRC" add README.md
+git_commit_fixture "$PUB_SRC" "update readme v3"
+run_publish_git "$PUB_SRC" "$PUB_REMOTE" 0 --push
+check git_show_has "$PUB_REMOTE" main:README.md 'v3'
+
+# Divergent GitHub commit: abort by default (dry-run and --push), allow with explicit flag
+PUB_GH="$FIXTURE_ROOT/pub-gh"
+/usr/bin/git clone --quiet "$PUB_REMOTE" "$PUB_GH"
+printf 'pr fix\n' > "$PUB_GH/github-pr.txt"
+/usr/bin/git -C "$PUB_GH" add github-pr.txt
+git_commit_fixture "$PUB_GH" "fix(windows): direct github pr fix"
+/usr/bin/git -C "$PUB_GH" push --quiet origin main
+GH_BEFORE="$(/usr/bin/git -C "$PUB_REMOTE" rev-parse main)"
+
+printf 'v4\n' > "$PUB_SRC/README.md"
+/usr/bin/git -C "$PUB_SRC" add README.md
+git_commit_fixture "$PUB_SRC" "update readme v4"
+run_publish_git "$PUB_SRC" "$PUB_REMOTE" 1
+check stderr_output 'ABORTADO'
+check stderr_output 'fix(windows): direct github pr fix'
+check stderr_output 'format-patch'
+check stderr_output 'cherry-pick'
+check stderr_output '--descartar-mudancas-do-github'
+run_publish_git "$PUB_SRC" "$PUB_REMOTE" 1 --push
+check test "$(/usr/bin/git -C "$PUB_REMOTE" rev-parse main)" = "$GH_BEFORE"
+
+# Dry-run with explicit override warns and still does not push
+run_publish_git "$PUB_SRC" "$PUB_REMOTE" 0 --descartar-mudancas-do-github
+check stderr_output 'AVISO: --descartar-mudancas-do-github'
+check output 'Simulação concluída'
+check test "$(/usr/bin/git -C "$PUB_REMOTE" rev-parse main)" = "$GH_BEFORE"
+
+# Push with explicit override succeeds and restores script-published HEAD
+run_publish_git "$PUB_SRC" "$PUB_REMOTE" 0 --push --descartar-mudancas-do-github
+check stderr_output 'AVISO: --descartar-mudancas-do-github'
+check test "$(/usr/bin/git -C "$PUB_REMOTE" rev-parse main)" != "$GH_BEFORE"
+check git_show_has "$PUB_REMOTE" main:README.md 'v4'
+
+# Subsequent normal publish works again without the override flag
+printf 'v5\n' > "$PUB_SRC/README.md"
+/usr/bin/git -C "$PUB_SRC" add README.md
+git_commit_fixture "$PUB_SRC" "update readme v5"
+run_publish_git "$PUB_SRC" "$PUB_REMOTE" 0 --push
+check git_show_has "$PUB_REMOTE" main:README.md 'v5'
+
+# Remote containing only non-script commits aborts by default, passes with override
+PUB_UNMANAGED="$FIXTURE_ROOT/pub-unmanaged.git"
+PUB_UNMANAGED_WORK="$FIXTURE_ROOT/pub-unmanaged-work"
+/usr/bin/git init --quiet --bare --initial-branch=main "$PUB_UNMANAGED"
+/usr/bin/git init --quiet --initial-branch=main "$PUB_UNMANAGED_WORK"
+printf 'manual\n' > "$PUB_UNMANAGED_WORK/README.md"
+/usr/bin/git -C "$PUB_UNMANAGED_WORK" add README.md
+git_commit_fixture "$PUB_UNMANAGED_WORK" "Initial commit from GitHub UI"
+/usr/bin/git -C "$PUB_UNMANAGED_WORK" remote add origin "$PUB_UNMANAGED"
+/usr/bin/git -C "$PUB_UNMANAGED_WORK" push --quiet origin main
+run_publish_git "$PUB_SRC" "$PUB_UNMANAGED" 1
+check stderr_output 'Initial commit from GitHub UI'
+check stderr_output 'format-patch --root HEAD'
+run_publish_git "$PUB_SRC" "$PUB_UNMANAGED" 0 --descartar-mudancas-do-github
+
 printf '1..%s\n' "$PLAN"
 exit "$((FAILURES>0))"

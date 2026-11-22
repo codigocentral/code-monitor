@@ -1,7 +1,7 @@
-use tui::{
+use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
-    text::{Span, Spans},
+    text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, Paragraph},
     Frame,
 };
@@ -10,11 +10,7 @@ use crate::dashboard::{AddServerStep, DashboardApp, InputMode, Tab};
 
 use super::Theme;
 
-pub(super) fn draw_command_input<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_command_input(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let popup_area = centered_rect(60, 3, area);
     f.render_widget(Clear, popup_area);
 
@@ -64,7 +60,7 @@ pub(super) fn draw_command_input<B: tui::backend::Backend>(
         ));
     }
 
-    let input = Paragraph::new(Spans::from(spans)).block(
+    let input = Paragraph::new(Line::from(spans)).block(
         Block::default()
             .borders(Borders::ALL)
             .border_style(Style::default().fg(Theme::ACCENT))
@@ -74,11 +70,7 @@ pub(super) fn draw_command_input<B: tui::backend::Backend>(
     f.render_widget(input, popup_area);
 }
 
-pub(super) fn draw_settings_popup<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_settings_popup(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let popup_area = centered_rect(50, 12, area);
     f.render_widget(Clear, popup_area);
 
@@ -104,7 +96,7 @@ pub(super) fn draw_settings_popup<B: tui::backend::Backend>(
         ),
     ];
 
-    let items: Vec<Spans> = settings_items
+    let items: Vec<Line> = settings_items
         .iter()
         .enumerate()
         .map(|(i, (label, value))| {
@@ -117,7 +109,7 @@ pub(super) fn draw_settings_popup<B: tui::backend::Backend>(
                 Style::default().fg(Theme::TEXT)
             };
             let prefix = if is_selected { "> " } else { "  " };
-            Spans::from(vec![
+            Line::from(vec![
                 Span::styled(prefix, style),
                 Span::styled(*label, style),
                 Span::styled(": ", Style::default().fg(Theme::MUTED)),
@@ -127,17 +119,17 @@ pub(super) fn draw_settings_popup<B: tui::backend::Backend>(
         .collect();
 
     let mut all_lines = vec![
-        Spans::from(Span::styled(
+        Line::from(Span::styled(
             "[*] Settings",
             Style::default()
                 .fg(Theme::ACCENT)
                 .add_modifier(Modifier::BOLD),
         )),
-        Spans::from(Span::raw("")),
+        Line::from(Span::raw("")),
     ];
     all_lines.extend(items);
-    all_lines.push(Spans::from(Span::raw("")));
-    all_lines.push(Spans::from(Span::styled(
+    all_lines.push(Line::from(Span::raw("")));
+    all_lines.push(Line::from(Span::styled(
         "Up/Down: Navigate | Enter: Toggle | Esc: Close",
         Style::default().fg(Theme::MUTED),
     )));
@@ -156,110 +148,110 @@ pub(super) fn draw_settings_popup<B: tui::backend::Backend>(
     f.render_widget(settings, popup_area);
 }
 
-pub(super) fn draw_help_popup<B: tui::backend::Backend>(f: &mut Frame<B>, area: Rect) {
+pub(super) fn draw_help_popup(f: &mut Frame, area: Rect) {
     let popup_area = centered_rect(70, 28, area);
     f.render_widget(Clear, popup_area);
 
     let help_text = vec![
-        Spans::from(Span::styled(
+        Line::from(Span::styled(
             "󰌌 Keyboard Shortcuts",
             Style::default()
                 .fg(Theme::ACCENT)
                 .add_modifier(Modifier::BOLD),
         )),
-        Spans::from(Span::raw("")),
-        Spans::from(vec![Span::styled(
+        Line::from(Span::raw("")),
+        Line::from(vec![Span::styled(
             "  Navigation",
             Style::default()
                 .fg(Theme::WARNING)
                 .add_modifier(Modifier::BOLD),
         )]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    ↑/↓ or j/k  ", Style::default().fg(Theme::TEXT)),
             Span::styled("Navigate items/servers", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    ←/→         ", Style::default().fg(Theme::TEXT)),
             Span::styled("Switch between servers", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    Tab         ", Style::default().fg(Theme::TEXT)),
             Span::styled("Next tab", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    1-8         ", Style::default().fg(Theme::TEXT)),
             Span::styled("Jump to tab", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(Span::raw("")),
-        Spans::from(vec![Span::styled(
+        Line::from(Span::raw("")),
+        Line::from(vec![Span::styled(
             "  Server Management",
             Style::default()
                 .fg(Theme::SUCCESS)
                 .add_modifier(Modifier::BOLD),
         )]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    a           ", Style::default().fg(Theme::TEXT)),
             Span::styled("Add new server (wizard)", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    t           ", Style::default().fg(Theme::TEXT)),
             Span::styled(
                 "Edit token for selected server",
                 Style::default().fg(Theme::MUTED),
             ),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    Delete      ", Style::default().fg(Theme::TEXT)),
             Span::styled("Remove selected server", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    Enter       ", Style::default().fg(Theme::TEXT)),
             Span::styled(
                 "Connect/disconnect server",
                 Style::default().fg(Theme::MUTED),
             ),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    C / D       ", Style::default().fg(Theme::TEXT)),
             Span::styled("Connect/disconnect all", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    r / R       ", Style::default().fg(Theme::TEXT)),
             Span::styled("Refresh selected/all", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(Span::raw("")),
-        Spans::from(vec![Span::styled(
+        Line::from(Span::raw("")),
+        Line::from(vec![Span::styled(
             "  Other",
             Style::default()
                 .fg(Theme::MEM_COLOR)
                 .add_modifier(Modifier::BOLD),
         )]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    /           ", Style::default().fg(Theme::TEXT)),
             Span::styled("Filter processes", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    x           ", Style::default().fg(Theme::TEXT)),
             Span::styled("Clear filter", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    d           ", Style::default().fg(Theme::TEXT)),
             Span::styled("Toggle details panel", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    A           ", Style::default().fg(Theme::TEXT)),
             Span::styled("Show alerts panel", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    ?           ", Style::default().fg(Theme::TEXT)),
             Span::styled("Show this help", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(vec![
+        Line::from(vec![
             Span::styled("    q / Esc     ", Style::default().fg(Theme::TEXT)),
             Span::styled("Quit", Style::default().fg(Theme::MUTED)),
         ]),
-        Spans::from(Span::raw("")),
-        Spans::from(Span::styled(
+        Line::from(Span::raw("")),
+        Line::from(Span::styled(
             "Press any key to close",
             Style::default().fg(Theme::MUTED),
         )),
@@ -283,11 +275,7 @@ pub(super) fn draw_help_popup<B: tui::backend::Backend>(f: &mut Frame<B>, area: 
     f.render_widget(help, popup_area);
 }
 
-pub(super) fn draw_alerts_popup<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_alerts_popup(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let popup_area = centered_rect(80, 20, area);
     f.render_widget(Clear, popup_area);
 
@@ -295,24 +283,24 @@ pub(super) fn draw_alerts_popup<B: tui::backend::Backend>(
     let active_alerts = app.alert_manager.get_active_alerts();
 
     // Build alert items
-    let mut alert_items: Vec<Spans> = vec![
-        Spans::from(Span::styled(
+    let mut alert_items: Vec<Line> = vec![
+        Line::from(Span::styled(
             "󰀦 Active Alerts",
             Style::default()
                 .fg(Theme::ACCENT)
                 .add_modifier(Modifier::BOLD),
         )),
-        Spans::from(Span::raw("")),
+        Line::from(Span::raw("")),
     ];
 
     if active_alerts.is_empty() {
-        alert_items.push(Spans::from(Span::styled(
+        alert_items.push(Line::from(Span::styled(
             "  No active alerts",
             Style::default().fg(Theme::SUCCESS),
         )));
     } else {
         // Header
-        alert_items.push(Spans::from(vec![
+        alert_items.push(Line::from(vec![
             Span::styled(
                 "  Severity  ",
                 Style::default()
@@ -332,7 +320,7 @@ pub(super) fn draw_alerts_popup<B: tui::backend::Backend>(
                     .add_modifier(Modifier::BOLD),
             ),
         ]));
-        alert_items.push(Spans::from(Span::raw(
+        alert_items.push(Line::from(Span::raw(
             "  ─────────────────────────────────────────────────────────────",
         )));
 
@@ -352,7 +340,7 @@ pub(super) fn draw_alerts_popup<B: tui::backend::Backend>(
             let selected = idx == app.selected_alert_idx;
             let prefix = if selected { "> " } else { "  " };
 
-            alert_items.push(Spans::from(vec![
+            alert_items.push(Line::from(vec![
                 Span::styled(
                     format!("{}{} ", prefix, severity_icon),
                     Style::default().fg(severity_color),
@@ -369,8 +357,8 @@ pub(super) fn draw_alerts_popup<B: tui::backend::Backend>(
             ]));
         }
 
-        alert_items.push(Spans::from(Span::raw("")));
-        alert_items.push(Spans::from(Span::styled(
+        alert_items.push(Line::from(Span::raw("")));
+        alert_items.push(Line::from(Span::styled(
             "  ↑/Down: Navigate  a: Acknowledge  A: Close",
             Style::default().fg(Theme::MUTED),
         )));
@@ -417,7 +405,7 @@ fn centered_rect(percent_x: u16, height: u16, r: Rect) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tui::{backend::TestBackend, Terminal};
+    use ratatui::{backend::TestBackend, Terminal};
 
     use crate::dashboard::{AddServerStep, DashboardApp, InputMode};
     use shared::notifications::NotificationConfig;
@@ -436,12 +424,8 @@ mod tests {
         DashboardApp::new(vec![server], NotificationConfig::default(), None)
     }
 
-    fn buffer_to_string(buffer: &tui::buffer::Buffer) -> String {
-        buffer
-            .content
-            .iter()
-            .map(|cell| cell.symbol.clone())
-            .collect()
+    fn buffer_to_string(buffer: &ratatui::buffer::Buffer) -> String {
+        buffer.content.iter().map(|cell| cell.symbol()).collect()
     }
 
     // ------------------------------------------------------------------
@@ -497,7 +481,7 @@ mod tests {
         app.input_buffer = "my-server".to_string();
 
         terminal
-            .draw(|f| draw_command_input(f, &app, f.size()))
+            .draw(|f| draw_command_input(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -516,7 +500,7 @@ mod tests {
         app.input_buffer = "192.168.1.1".to_string();
 
         terminal
-            .draw(|f| draw_command_input(f, &app, f.size()))
+            .draw(|f| draw_command_input(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -534,7 +518,7 @@ mod tests {
         app.input_buffer = "50051".to_string();
 
         terminal
-            .draw(|f| draw_command_input(f, &app, f.size()))
+            .draw(|f| draw_command_input(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -552,7 +536,7 @@ mod tests {
         app.input_buffer = "secret-token".to_string();
 
         terminal
-            .draw(|f| draw_command_input(f, &app, f.size()))
+            .draw(|f| draw_command_input(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -570,7 +554,7 @@ mod tests {
         app.input_buffer = "y".to_string();
 
         terminal
-            .draw(|f| draw_command_input(f, &app, f.size()))
+            .draw(|f| draw_command_input(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -587,7 +571,7 @@ mod tests {
         app.input_buffer = "new-token-123".to_string();
 
         terminal
-            .draw(|f| draw_command_input(f, &app, f.size()))
+            .draw(|f| draw_command_input(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -605,7 +589,7 @@ mod tests {
         app.input_buffer = "nginx".to_string();
 
         terminal
-            .draw(|f| draw_command_input(f, &app, f.size()))
+            .draw(|f| draw_command_input(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -623,7 +607,7 @@ mod tests {
         app.input_buffer = ":reload".to_string();
 
         terminal
-            .draw(|f| draw_command_input(f, &app, f.size()))
+            .draw(|f| draw_command_input(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -639,7 +623,7 @@ mod tests {
         app.input_mode = InputMode::ConfirmDisconnect;
 
         terminal
-            .draw(|f| draw_command_input(f, &app, f.size()))
+            .draw(|f| draw_command_input(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -657,7 +641,7 @@ mod tests {
         app.input_buffer = "should-not-render".to_string();
 
         terminal
-            .draw(|f| draw_command_input(f, &app, f.size()))
+            .draw(|f| draw_command_input(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -673,7 +657,7 @@ mod tests {
         app.input_buffer = "should-not-render".to_string();
 
         terminal
-            .draw(|f| draw_command_input(f, &app, f.size()))
+            .draw(|f| draw_command_input(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -696,7 +680,7 @@ mod tests {
         app.settings_selection = 0;
 
         terminal
-            .draw(|f| draw_settings_popup(f, &app, f.size()))
+            .draw(|f| draw_settings_popup(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -719,7 +703,7 @@ mod tests {
         app.settings_selection = 1;
 
         terminal
-            .draw(|f| draw_settings_popup(f, &app, f.size()))
+            .draw(|f| draw_settings_popup(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -736,7 +720,7 @@ mod tests {
         app.input_mode = InputMode::Settings;
 
         terminal
-            .draw(|f| draw_settings_popup(f, &app, f.size()))
+            .draw(|f| draw_settings_popup(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -754,7 +738,7 @@ mod tests {
         let backend = TestBackend::new(100, 40);
         let mut terminal = Terminal::new(backend).unwrap();
 
-        terminal.draw(|f| draw_help_popup(f, f.size())).unwrap();
+        terminal.draw(|f| draw_help_popup(f, f.area())).unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
         assert!(text.contains("Keyboard Shortcuts"));
@@ -769,7 +753,7 @@ mod tests {
         let backend = TestBackend::new(100, 40);
         let mut terminal = Terminal::new(backend).unwrap();
 
-        terminal.draw(|f| draw_help_popup(f, f.size())).unwrap();
+        terminal.draw(|f| draw_help_popup(f, f.area())).unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
         assert!(text.contains("↑/↓ or j/k"));
@@ -794,7 +778,7 @@ mod tests {
         let app = create_test_app();
 
         terminal
-            .draw(|f| draw_alerts_popup(f, &app, f.size()))
+            .draw(|f| draw_alerts_popup(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -826,7 +810,7 @@ mod tests {
             .process_metrics("srv-1", "Server 1", 99.0, 0.0, 0.0);
 
         terminal
-            .draw(|f| draw_alerts_popup(f, &app, f.size()))
+            .draw(|f| draw_alerts_popup(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -870,7 +854,7 @@ mod tests {
             .process_metrics("srv-1", "Server 1", 0.0, 80.0, 50.0);
 
         terminal
-            .draw(|f| draw_alerts_popup(f, &app, f.size()))
+            .draw(|f| draw_alerts_popup(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());
@@ -900,7 +884,7 @@ mod tests {
             .process_metrics("srv-1", "Server 1", 99.0, 0.0, 0.0);
 
         terminal
-            .draw(|f| draw_alerts_popup(f, &app, f.size()))
+            .draw(|f| draw_alerts_popup(f, &app, f.area()))
             .unwrap();
 
         let text = buffer_to_string(terminal.backend().buffer());

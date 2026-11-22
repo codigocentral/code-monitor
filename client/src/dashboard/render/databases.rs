@@ -1,4 +1,4 @@
-use tui::{
+use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::Span,
@@ -97,11 +97,7 @@ fn setting_source_label(setting: &shared::types::PostgresSetting) -> String {
 /// The origin is highlighted, not the value: a `shared_buffers` of 4GB is only
 /// surprising once you know the config file under version control says 128MB
 /// and `ALTER SYSTEM` quietly won.
-fn draw_postgres_settings<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    cluster: &shared::types::PostgresClusterInfo,
-    area: Rect,
-) {
+fn draw_postgres_settings(f: &mut Frame, cluster: &shared::types::PostgresClusterInfo, area: Rect) {
     let mixed = cluster.has_mixed_setting_sources();
     let title = if mixed {
         format!(" Settings — {} (mixed sources) ", cluster.name)
@@ -156,29 +152,27 @@ fn draw_postgres_settings<B: tui::backend::Backend>(
         })
         .collect();
 
-    let table = Table::new(rows)
-        .header(
-            Row::new(vec!["Setting", "Value", "From"]).style(
-                Style::default()
-                    .fg(Theme::ACCENT)
-                    .add_modifier(Modifier::BOLD),
-            ),
-        )
-        .widths(&[
+    let table = Table::new(
+        rows,
+        [
             Constraint::Percentage(42),
             Constraint::Percentage(26),
             Constraint::Percentage(30),
-        ])
-        .block(block);
+        ],
+    )
+    .header(
+        Row::new(vec!["Setting", "Value", "From"]).style(
+            Style::default()
+                .fg(Theme::ACCENT)
+                .add_modifier(Modifier::BOLD),
+        ),
+    )
+    .block(block);
 
     f.render_widget(table, area);
 }
 
-pub(super) fn draw_postgres_tab<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_postgres_tab(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -266,36 +260,38 @@ pub(super) fn draw_postgres_tab<B: tui::backend::Backend>(
                 })
                 .collect();
 
-            let cluster_table = Table::new(cluster_rows)
-                .header(
-                    Row::new(vec![
-                        "Cluster",
-                        "Endpoint",
-                        "Databases",
-                        "Conns",
-                        "Cache Hit",
-                    ])
-                    .style(
-                        Style::default()
-                            .fg(Theme::ACCENT)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                )
-                .widths(&[
+            let cluster_table = Table::new(
+                cluster_rows,
+                [
                     Constraint::Percentage(18),
                     Constraint::Percentage(20),
                     Constraint::Percentage(42),
                     Constraint::Percentage(10),
                     Constraint::Percentage(10),
+                ],
+            )
+            .header(
+                Row::new(vec![
+                    "Cluster",
+                    "Endpoint",
+                    "Databases",
+                    "Conns",
+                    "Cache Hit",
                 ])
-                .highlight_style(
+                .style(
                     Style::default()
-                        .bg(Theme::HIGHLIGHT_BG)
+                        .fg(Theme::ACCENT)
                         .add_modifier(Modifier::BOLD),
-                )
-                .highlight_symbol("▶ ");
+                ),
+            )
+            .row_highlight_style(
+                Style::default()
+                    .bg(Theme::HIGHLIGHT_BG)
+                    .add_modifier(Modifier::BOLD),
+            )
+            .highlight_symbol("▶ ");
 
-            let mut state = app.table_state.clone();
+            let mut state = app.table_state;
             f.render_stateful_widget(cluster_table, chunks[0], &mut state);
 
             // --- Bottom panel: top queries and settings for selected cluster ---
@@ -363,21 +359,23 @@ pub(super) fn draw_postgres_tab<B: tui::backend::Backend>(
                     })
                     .collect();
 
-                let query_table = Table::new(query_rows)
-                    .header(
-                        Row::new(vec!["Query", "Calls", "Total (ms)", "Mean (ms)"]).style(
-                            Style::default()
-                                .fg(Theme::ACCENT)
-                                .add_modifier(Modifier::BOLD),
-                        ),
-                    )
-                    .widths(&[
+                let query_table = Table::new(
+                    query_rows,
+                    [
                         Constraint::Percentage(60),
                         Constraint::Percentage(12),
                         Constraint::Percentage(14),
                         Constraint::Percentage(14),
-                    ])
-                    .block(query_block);
+                    ],
+                )
+                .header(
+                    Row::new(vec!["Query", "Calls", "Total (ms)", "Mean (ms)"]).style(
+                        Style::default()
+                            .fg(Theme::ACCENT)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                )
+                .block(query_block);
 
                 f.render_widget(query_table, queries_area);
             }
@@ -397,11 +395,7 @@ pub(super) fn draw_postgres_tab<B: tui::backend::Backend>(
     }
 }
 
-pub(super) fn draw_mariadb_tab<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_mariadb_tab(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -482,28 +476,30 @@ pub(super) fn draw_mariadb_tab<B: tui::backend::Backend>(
                 })
                 .collect();
 
-            let cluster_table = Table::new(cluster_rows)
-                .header(
-                    Row::new(vec!["Cluster", "Endpoint", "Schemas", "Conns"]).style(
-                        Style::default()
-                            .fg(Theme::ACCENT)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                )
-                .widths(&[
+            let cluster_table = Table::new(
+                cluster_rows,
+                [
                     Constraint::Percentage(20),
                     Constraint::Percentage(22),
                     Constraint::Percentage(42),
                     Constraint::Percentage(16),
-                ])
-                .highlight_style(
+                ],
+            )
+            .header(
+                Row::new(vec!["Cluster", "Endpoint", "Schemas", "Conns"]).style(
                     Style::default()
-                        .bg(Theme::HIGHLIGHT_BG)
+                        .fg(Theme::ACCENT)
                         .add_modifier(Modifier::BOLD),
-                )
-                .highlight_symbol("▶ ");
+                ),
+            )
+            .row_highlight_style(
+                Style::default()
+                    .bg(Theme::HIGHLIGHT_BG)
+                    .add_modifier(Modifier::BOLD),
+            )
+            .highlight_symbol("▶ ");
 
-            let mut state = app.table_state.clone();
+            let mut state = app.table_state;
             f.render_stateful_widget(cluster_table, chunks[0], &mut state);
 
             // Bottom panel: active processes for selected cluster
@@ -565,23 +561,25 @@ pub(super) fn draw_mariadb_tab<B: tui::backend::Backend>(
                     })
                     .collect();
 
-                let proc_table = Table::new(proc_rows)
-                    .header(
-                        Row::new(vec!["ID", "User", "Command", "Time", "State", "Query"]).style(
-                            Style::default()
-                                .fg(Theme::ACCENT)
-                                .add_modifier(Modifier::BOLD),
-                        ),
-                    )
-                    .widths(&[
+                let proc_table = Table::new(
+                    proc_rows,
+                    [
                         Constraint::Percentage(8),
                         Constraint::Percentage(10),
                         Constraint::Percentage(15),
                         Constraint::Percentage(8),
                         Constraint::Percentage(12),
                         Constraint::Percentage(47),
-                    ])
-                    .block(proc_block);
+                    ],
+                )
+                .header(
+                    Row::new(vec!["ID", "User", "Command", "Time", "State", "Query"]).style(
+                        Style::default()
+                            .fg(Theme::ACCENT)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                )
+                .block(proc_block);
 
                 f.render_widget(proc_table, chunks[1]);
             }

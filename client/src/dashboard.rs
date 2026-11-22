@@ -24,18 +24,18 @@ use unit_terminal::{self as io, disable_raw_mode, enable_raw_mode, CrosstermBack
 #[cfg(feature = "unit-doubles")]
 #[path = "../tests/doubles/terminal.rs"]
 pub(crate) mod unit_terminal;
+#[cfg(not(all(test, feature = "unit-doubles")))]
+use ratatui::backend::CrosstermBackend;
 use std::time::Duration;
 #[cfg(not(all(test, feature = "unit-doubles")))]
 use std::time::Instant;
-#[cfg(not(all(test, feature = "unit-doubles")))]
-use tui::backend::CrosstermBackend;
 #[cfg(all(test, feature = "unit-doubles"))]
 use unit_events::{self as event, Instant};
 #[cfg(test)]
 #[cfg(feature = "unit-doubles")]
 #[path = "../tests/doubles/events.rs"]
 pub(crate) mod unit_events;
-use tui::{
+use ratatui::{
     widgets::{ListState, TableState},
     Terminal,
 };
@@ -622,12 +622,15 @@ pub async fn run_dashboard(
 }
 
 // Keep the startup connection policy independently testable with an app state.
-async fn connect_startup_servers<B: tui::backend::Backend>(
+async fn connect_startup_servers<B: ratatui::backend::Backend>(
     terminal: &mut Terminal<B>,
     app: &mut DashboardApp,
     servers: &[ServerEndpoint],
     update_interval: u64,
-) -> Result<()> {
+) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
     if app.auto_connect {
         for server in servers {
             app.status_message = format!("🔄 Connecting to {}...", server.name);
@@ -654,10 +657,13 @@ async fn connect_startup_servers<B: tui::backend::Backend>(
     Ok(())
 }
 
-async fn run_app<B: tui::backend::Backend>(
+async fn run_app<B: ratatui::backend::Backend>(
     terminal: &mut Terminal<B>,
     app: &mut DashboardApp,
-) -> Result<()> {
+) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
     let tick_rate = Duration::from_millis(100);
     let debounce_duration = Duration::from_millis(50);
 

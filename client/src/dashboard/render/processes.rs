@@ -1,7 +1,7 @@
-use tui::{
+use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
-    text::{Span, Spans},
+    text::{Line, Span},
     widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table, Wrap},
     Frame,
 };
@@ -23,11 +23,7 @@ fn format_process_swap(swap_bytes: Option<u64>) -> String {
     }
 }
 
-pub(super) fn draw_processes_tab<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_processes_tab(f: &mut Frame, app: &DashboardApp, area: Rect) {
     // Split area if details panel is shown
     let (table_area, details_area) = if app.show_details {
         let chunks = Layout::default()
@@ -99,31 +95,33 @@ pub(super) fn draw_processes_tab<B: tui::backend::Backend>(
                 })
                 .collect();
 
-            let table = Table::new(rows)
-                .header(
-                    Row::new(vec!["PID", "Name", "CPU", "Memory", "Swap", "Status"]).style(
-                        Style::default()
-                            .fg(Theme::ACCENT)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                )
-                .block(block)
-                .widths(&[
+            let table = Table::new(
+                rows,
+                [
                     Constraint::Percentage(8),
                     Constraint::Percentage(34),
                     Constraint::Percentage(12),
                     Constraint::Percentage(17),
                     Constraint::Percentage(14),
                     Constraint::Percentage(12),
-                ])
-                .highlight_style(
+                ],
+            )
+            .header(
+                Row::new(vec!["PID", "Name", "CPU", "Memory", "Swap", "Status"]).style(
                     Style::default()
-                        .bg(Theme::HIGHLIGHT_BG)
+                        .fg(Theme::ACCENT)
                         .add_modifier(Modifier::BOLD),
-                )
-                .highlight_symbol("▶ ");
+                ),
+            )
+            .block(block)
+            .row_highlight_style(
+                Style::default()
+                    .bg(Theme::HIGHLIGHT_BG)
+                    .add_modifier(Modifier::BOLD),
+            )
+            .highlight_symbol("▶ ");
 
-            let mut state = app.table_state.clone();
+            let mut state = app.table_state;
             f.render_stateful_widget(table, table_area, &mut state);
 
             // Draw details panel if shown
@@ -132,12 +130,12 @@ pub(super) fn draw_processes_tab<B: tui::backend::Backend>(
             }
         } else if app.processes_cache.contains_key(&server.id) {
             let no_match = Paragraph::new(vec![
-                Spans::from(Span::styled(
+                Line::from(Span::styled(
                     "󰍉 No processes match the filter",
                     Style::default().fg(Theme::WARNING),
                 )),
-                Spans::from(Span::raw("")),
-                Spans::from(Span::styled(
+                Line::from(Span::raw("")),
+                Line::from(Span::styled(
                     "Press 'x' to clear filter",
                     Style::default().fg(Theme::MUTED),
                 )),
@@ -161,11 +159,7 @@ pub(super) fn draw_processes_tab<B: tui::backend::Backend>(
     }
 }
 
-pub(super) fn draw_process_details<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_process_details(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -179,7 +173,7 @@ pub(super) fn draw_process_details<B: tui::backend::Backend>(
 
     if let Some(proc) = app.get_selected_process() {
         let details = Paragraph::new(vec![
-            Spans::from(vec![
+            Line::from(vec![
                 Span::styled("󰆧 PID: ", Style::default().fg(Theme::MUTED)),
                 Span::styled(
                     proc.pid.to_string(),
@@ -188,43 +182,43 @@ pub(super) fn draw_process_details<B: tui::backend::Backend>(
                         .add_modifier(Modifier::BOLD),
                 ),
             ]),
-            Spans::from(Span::raw("")),
-            Spans::from(vec![
+            Line::from(Span::raw("")),
+            Line::from(vec![
                 Span::styled("󰘔 Name: ", Style::default().fg(Theme::MUTED)),
                 Span::styled(&proc.name, Style::default().fg(Theme::ACCENT)),
             ]),
-            Spans::from(Span::raw("")),
-            Spans::from(vec![
+            Line::from(Span::raw("")),
+            Line::from(vec![
                 Span::styled("󰀄 User: ", Style::default().fg(Theme::MUTED)),
                 Span::styled(&proc.user, Style::default().fg(Theme::TEXT)),
             ]),
-            Spans::from(Span::raw("")),
-            Spans::from(vec![
+            Line::from(Span::raw("")),
+            Line::from(vec![
                 Span::styled("󰻠 CPU: ", Style::default().fg(Theme::CPU_COLOR)),
                 Span::styled(
                     format!("{:.2}%", proc.cpu_usage_percent),
                     Style::default().fg(Theme::TEXT),
                 ),
             ]),
-            Spans::from(Span::raw("")),
-            Spans::from(vec![
+            Line::from(Span::raw("")),
+            Line::from(vec![
                 Span::styled("󰍛 Memory: ", Style::default().fg(Theme::MEM_COLOR)),
                 Span::styled(
                     format_bytes(proc.memory_usage_bytes),
                     Style::default().fg(Theme::TEXT),
                 ),
             ]),
-            Spans::from(Span::raw("")),
-            Spans::from(vec![
+            Line::from(Span::raw("")),
+            Line::from(vec![
                 Span::styled("󰐊 Status: ", Style::default().fg(Theme::MUTED)),
                 Span::styled(&proc.status, Style::default().fg(Theme::SUCCESS)),
             ]),
-            Spans::from(Span::raw("")),
-            Spans::from(Span::styled(
+            Line::from(Span::raw("")),
+            Line::from(Span::styled(
                 "󰆍 Command:",
                 Style::default().fg(Theme::MUTED),
             )),
-            Spans::from(Span::styled(
+            Line::from(Span::styled(
                 &proc.command_line,
                 Style::default().fg(Theme::TEXT),
             )),

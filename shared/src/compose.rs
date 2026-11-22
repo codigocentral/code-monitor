@@ -10,10 +10,10 @@
 //! The server reads and compares; this module only carries the verdict, so
 //! the audit can turn it into findings without knowing about YAML.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Which part of the service a difference is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ComposeField {
     /// The service is no longer in the compose file
@@ -45,7 +45,7 @@ impl ComposeField {
 }
 
 /// One way in which the running container differs from its declaration.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ComposeDifference {
     pub field: ComposeField,
     /// What inside the field differs: a container port (`80/tcp`), a mount
@@ -74,14 +74,14 @@ impl ComposeDifference {
 }
 
 /// The compose file declares an older tag of the image that is running.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DowngradeRisk {
     pub declared: String,
     pub running: String,
 }
 
 /// The verdict on one container.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum ComposeStatus {
     /// Matches its declaration on every compared field
@@ -129,7 +129,7 @@ impl ComposeStatus {
 }
 
 /// One running container and what its compose file says about it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComposeAssessment {
     /// `project/service`, or the container name when it has no compose labels
     pub target: String,

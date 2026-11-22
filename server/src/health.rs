@@ -5,6 +5,7 @@
 //! - /ready - Readiness probe with system checks
 //! - /metrics - Prometheus-compatible metrics
 //! - /findings - Latest audit findings with detail and guidance, as JSON
+//! - /snapshot - Latest full host snapshot and audit findings, as JSON
 
 use axum::{extract::State, http::StatusCode, response::Json, routing::get, Router};
 use serde::{Deserialize, Serialize};
@@ -67,6 +68,16 @@ pub struct HealthCheck {
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+}
+
+/// Full host snapshot and evaluated findings from the latest audit pass.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SnapshotResponse {
+    pub version: String,
+    pub completed_at: i64,
+    pub duration_seconds: f64,
+    pub snapshot: shared::findings::HostSnapshot,
+    pub findings: Vec<shared::findings::Finding>,
 }
 
 /// Shared state for health check endpoints
@@ -226,6 +237,26 @@ async fn findings_check(
     Ok(Json(crate::audit::findings_json(report.as_ref())))
 }
 
+/// Latest full host snapshot and evaluated audit findings, as JSON.
+///
+/// 404 when the audit is off; 503 before the first audit pass completes.
+async fn snapshot_endpoint(
+    State(state): State<Arc<HealthState>>,
+) -> Result<Json<SnapshotResponse>, StatusCode> {
+    let audit = state.audit.as_ref().ok_or(StatusCode::NOT_FOUND)?;
+    let guard = audit
+        .read()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let report = guard.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(SnapshotResponse {
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        completed_at: report.completed_at,
+        duration_seconds: report.duration_seconds,
+        snapshot: report.snapshot.clone(),
+        findings: report.findings.clone(),
+    }))
+}
+
 /// Create the health check router
 pub fn create_router(state: Arc<HealthState>) -> Router {
     Router::new()
@@ -233,6 +264,7 @@ pub fn create_router(state: Arc<HealthState>) -> Router {
         .route("/ready", get(readiness_check))
         .route("/metrics", get(metrics_check))
         .route("/findings", get(findings_check))
+        .route("/snapshot", get(snapshot_endpoint))
         .with_state(state)
 }
 
@@ -262,6 +294,7 @@ pub async fn start_health_server_on(
     info!("  - Ready:   http://{}/ready", addr);
     info!("  - Metrics: http://{}/metrics", addr);
     info!("  - Findings: http://{}/findings", addr);
+    info!("  - Snapshot: http://{}/snapshot", addr);
 
     serve_http(listener, app).await?;
 
@@ -651,6 +684,94 @@ mod tests {
             "code_monitor_finding{check=\"datastore_exposed\",severity=\"warning\",target=\"0.0.0.0:3306\"} 1\n"
         ));
         assert!(text.contains("code_monitor_grpc_requests_total"));
+    }
+
+    #[tokio::test]
+    async fn test_snapshot_endpoint_returns_404_when_audit_disabled() {
+        let app = test_router();
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/snapshot")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn test_snapshot_endpoint_lifecycle() {
+        use shared::alerts::AlertSeverity;
+        use shared::findings::Check;
+        use shared::types::{BindScope, ListeningPortInfo};
+
+        let audit = crate::audit::new_shared();
+        let state = Arc::new(HealthState::new().with_audit(Some(audit.clone())));
+
+        // Before the first audit pass completes, /snapshot returns 503
+        let response = create_router(state.clone())
+            .oneshot(
+                Request::builder()
+                    .uri("/snapshot")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        // Publish a completed audit pass
+        let completed = chrono::DateTime::parse_from_rfc3339("2026-10-29T12:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let snapshot = shared::findings::HostSnapshot {
+            ports: Some(vec![ListeningPortInfo {
+                address: "0.0.0.0".into(),
+                port: 5432,
+                protocol: "tcp".into(),
+                bind_scope: BindScope::AllInterfaces,
+                pid: Some(42),
+                process_name: "postgres".into(),
+                sensitive: true,
+            }]),
+            ..Default::default()
+        };
+        *audit.write().unwrap() = Some(crate::audit::AuditReport::new(snapshot, completed, 0.25));
+
+        let response = create_router(state)
+            .oneshot(
+                Request::builder()
+                    .uri("/snapshot")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(json["completed_at"], completed.timestamp());
+        assert_eq!(json["duration_seconds"], 0.25);
+        assert_eq!(json["snapshot"]["ports"][0]["port"], 5432);
+        assert_eq!(json["findings"][0]["check"], "datastore_exposed");
+        assert_eq!(json["findings"][0]["severity"], "warning");
+        assert_eq!(json["findings"][0]["target"], "0.0.0.0:5432");
+
+        // Typed round-trip into SnapshotResponse
+        let parsed: SnapshotResponse = serde_json::from_slice(&body).unwrap();
+        assert_eq!(parsed.version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(parsed.completed_at, completed.timestamp());
+        assert_eq!(parsed.duration_seconds, 0.25);
+        assert_eq!(parsed.snapshot.ports.as_ref().unwrap().len(), 1);
+        assert_eq!(parsed.findings.len(), 1);
+        assert_eq!(parsed.findings[0].check, Check::DatastoreExposed);
+        assert_eq!(parsed.findings[0].severity, AlertSeverity::Warning);
     }
 
     #[tokio::test]

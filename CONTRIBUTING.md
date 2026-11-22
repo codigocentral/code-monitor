@@ -3,6 +3,17 @@
 Thanks for your interest in contributing! This document explains how to set up
 your environment, the conventions we follow, and how to get your changes merged.
 
+## Where development happens
+
+Pull requests and issues on GitHub are welcome! Please note that primary
+development happens in our internal GitLab repository, and the public GitHub
+repository is updated from it via a filtered publish script.
+
+When you open a PR on GitHub, maintainers review it there and bring accepted
+changes into the internal GitLab repository before publishing the next update
+back to GitHub. Because of this workflow, your contribution may land on the
+public `main` branch as part of a sync commit rather than a direct GitHub merge.
+
 ## Development setup
 
 Prerequisites:

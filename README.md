@@ -8,7 +8,8 @@
   <a href="https://codemonitor.codigocentral.com.br/"><b>Website</b></a> ·
   <a href="https://codemonitor.codigocentral.com.br/pt/">Português</a> ·
   <a href="https://github.com/codigocentral/code-monitor/releases/latest">Download</a> ·
-  <a href="#-installation--quick-start">Quick start</a>
+  <a href="#-installation--quick-start">Quick start</a> ·
+  <a href="docs/editions.md">Editions</a>
 </p>
 
 <p align="center">
@@ -46,7 +47,7 @@ Code Monitor is a **high-performance, low-overhead system monitoring platform** 
 - **Dual Interface:** High-speed streaming gRPC API + HTTP health/readiness endpoints (`/health`, `/ready`, `/metrics` with collector figures and audit findings for Prometheus — see [docs/prometheus-metrics.md](docs/prometheus-metrics.md)).
 
 ### Client Dashboard (`monitor-client`)
-- Interactive Terminal UI (TUI) powered by `tui-rs` / `crossterm`.
+- Interactive Terminal UI (TUI) powered by `ratatui` / `crossterm`.
 - Multi-server switching from a single pane of glass.
 - 8 dedicated operational tabs: Overview, Services, Processes, Network, Containers, Postgres, MariaDB, Systemd.
 - Local historical metric caching using embedded SQLite.
@@ -75,7 +76,7 @@ Code Monitor is a **high-performance, low-overhead system monitoring platform** 
 │                       ADMIN / WORKSTATION                       │
 │  ┌─────────────────────────────────────────────────────────┐    │
 │  │  monitor-client (Rust TUI)                              │    │
-│  │  ├── TUI Dashboard (crossterm / tui-rs)                 │    │
+│  │  ├── TUI Dashboard (crossterm / ratatui)                │    │
 │  │  ├── Local Historical Storage (SQLite / rusqlite)       │    │
 │  │  └── Alert Manager (Discord / Slack / Webhook)          │    │
 │  └─────────────────────────────────────────────────────────┘    │
@@ -201,6 +202,27 @@ cargo run -p client
    - **Never commit real server hostnames, VPN IPs, customer tokens, or private secrets to this repository.**
    - All external releases are filtered through `scripts/publish-to-github.sh` respecting `.publishignore`.
    - Before implementing complex changes or collectors, consult [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md).
+
+---
+
+## 🧩 Editions
+
+Code Monitor follows an open-core model:
+
+- **Community (AGPL-3.0)** — available now, free, unlimited servers: agent, terminal dashboard, all collectors and audit findings, Discord/Slack/webhook alerts, and Prometheus `/metrics`.
+- **Pro (self-hosted)** *(coming soon)* — web dashboard, centralized long-term history, multi-user RBAC, SSO/OIDC, and reports.
+- **Cloud (managed)** *(coming soon)* — everything in Pro, hosted by Código Central.
+- **Enterprise** *(on request)* — dedicated support with SLA, assisted installation, isolated environment, and custom annual contract.
+
+See [docs/editions.md](docs/editions.md) for the full comparison, rollout details, and licensing boundary.
+
+---
+
+## 🤝 Contributing
+
+Pull requests on GitHub are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for setup, testing, and CLA requirements.
+
+Primary development takes place in our internal GitLab repository and is published to GitHub via a filtered sync script. Maintainers review GitHub PRs and bring accepted changes into GitLab before publishing to `main`.
 
 ---
 

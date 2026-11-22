@@ -10,14 +10,14 @@ use crate::{
 use shared::{notifications::NotificationConfig, types::*};
 use std::sync::{Arc, Mutex};
 fn render(app: &DashboardApp) -> String {
-    let mut terminal = tui::Terminal::new(tui::backend::TestBackend::new(240, 75)).unwrap();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(240, 75)).unwrap();
     terminal.draw(|frame| draw_ui(frame, app)).unwrap();
     terminal
         .backend()
         .buffer()
         .content
         .iter()
-        .map(|c| c.symbol.as_str())
+        .map(|c| c.symbol())
         .collect()
 }
 async fn fixture() -> (DashboardApp, uuid::Uuid) {
@@ -187,10 +187,10 @@ async fn full_dashboard_renders_real_cached_processes_databases_and_all_tabs() {
     app.current_tab = Tab::Processes;
     app.processes_cache.remove(&id);
     assert!(render(&app).contains("Not connected"));
-    let mut terminal = tui::Terminal::new(tui::backend::TestBackend::new(90, 30)).unwrap();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(90, 30)).unwrap();
     terminal
         .draw(|frame| {
-            let area = frame.size();
+            let area = frame.area();
             processes::draw_process_details(frame, &app, area)
         })
         .unwrap();
@@ -199,7 +199,7 @@ async fn full_dashboard_renders_real_cached_processes_databases_and_all_tabs() {
         .buffer()
         .content
         .iter()
-        .map(|c| c.symbol.as_str())
+        .map(|c| c.symbol())
         .collect();
     assert!(output.contains("Select a process"));
 }

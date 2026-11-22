@@ -1,12 +1,12 @@
 //! In-memory terminal SDK with independent writer and backend fault injection.
+use ratatui::{
+    backend::{Backend, ClearType, TestBackend, WindowSize},
+    buffer::Cell,
+    layout::{Position, Size},
+};
 use std::{
     cell::RefCell,
     io::{self, Write},
-};
-use tui::{
-    backend::{Backend, TestBackend},
-    buffer::Cell,
-    layout::Rect,
 };
 #[derive(Default)]
 pub struct State {
@@ -77,38 +77,53 @@ impl Write for CrosstermBackend {
         self.output.flush()
     }
 }
+fn infallible<T>(result: Result<T, std::convert::Infallible>) -> io::Result<T> {
+    match result {
+        Ok(value) => Ok(value),
+        Err(never) => match never {},
+    }
+}
 impl Backend for CrosstermBackend {
+    type Error = io::Error;
+
     fn draw<'a, I>(&mut self, content: I) -> io::Result<()>
     where
         I: Iterator<Item = (u16, u16, &'a Cell)>,
     {
         call("draw")?;
-        self.inner.draw(content)
+        infallible(self.inner.draw(content))
     }
     fn hide_cursor(&mut self) -> io::Result<()> {
         call("hide")?;
-        self.inner.hide_cursor()
+        infallible(self.inner.hide_cursor())
     }
     fn show_cursor(&mut self) -> io::Result<()> {
         call("show")?;
-        self.inner.show_cursor()
+        infallible(self.inner.show_cursor())
     }
-    fn get_cursor(&mut self) -> io::Result<(u16, u16)> {
-        self.inner.get_cursor()
+    fn get_cursor_position(&mut self) -> io::Result<Position> {
+        infallible(self.inner.get_cursor_position())
     }
-    fn set_cursor(&mut self, x: u16, y: u16) -> io::Result<()> {
-        self.inner.set_cursor(x, y)
+    fn set_cursor_position<P: Into<Position>>(&mut self, position: P) -> io::Result<()> {
+        infallible(self.inner.set_cursor_position(position))
     }
     fn clear(&mut self) -> io::Result<()> {
         call("clear")?;
-        self.inner.clear()
+        infallible(self.inner.clear())
     }
-    fn size(&self) -> io::Result<Rect> {
+    fn clear_region(&mut self, clear_type: ClearType) -> io::Result<()> {
+        call("clear")?;
+        infallible(self.inner.clear_region(clear_type))
+    }
+    fn size(&self) -> io::Result<Size> {
         call("size")?;
-        self.inner.size()
+        infallible(self.inner.size())
+    }
+    fn window_size(&mut self) -> io::Result<WindowSize> {
+        infallible(self.inner.window_size())
     }
     fn flush(&mut self) -> io::Result<()> {
         call("draw-flush")?;
-        Backend::flush(&mut self.inner)
+        infallible(Backend::flush(&mut self.inner))
     }
 }

@@ -25,18 +25,21 @@
 //! `iptables-save`) are not read. Those can only drop more, so ignoring them
 //! keeps the verdict on the safe side.
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::IpAddr;
 
 /// Address family of a rule set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Family {
     V4,
     V6,
 }
 
 /// What the firewall does with a new TCP connection from the internet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Exposure {
     /// Some public source address is accepted
     Public,
@@ -45,37 +48,37 @@ pub enum Exposure {
 }
 
 /// The packet-filter rules of one address family, as `iptables-save` prints them.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Ruleset {
     tables: HashMap<String, Table>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Table {
     chains: HashMap<String, Chain>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Chain {
     /// `ACCEPT` / `DROP` for built-in chains, `None` for user chains
     policy: Option<String>,
     rules: Vec<Rule>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Rule {
     matches: Vec<Match>,
     target: Option<Target>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Match {
     negated: bool,
     option: String,
     values: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Target {
     name: String,
     goto: bool,
@@ -83,7 +86,7 @@ struct Target {
 }
 
 /// Everything the audit needs to judge exposure on a host.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct FirewallSnapshot {
     /// `iptables-save`; `None` when it could not be read
     pub v4: Option<Ruleset>,

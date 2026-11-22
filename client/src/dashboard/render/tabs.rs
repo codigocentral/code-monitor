@@ -1,11 +1,11 @@
-use shared::types::ServiceStatus;
-use tui::{
+use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
-    text::{Span, Spans},
+    text::{Line, Span},
     widgets::{Block, BorderType, Borders, Cell, Gauge, Paragraph, Row, Sparkline, Table},
     Frame,
 };
+use shared::types::ServiceStatus;
 
 use crate::dashboard::DashboardApp;
 
@@ -322,11 +322,7 @@ fn summarize_failed_units(failed: &[shared::types::SystemdFailedUnit]) -> String
     summary
 }
 
-pub(super) fn draw_overview_tab<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_overview_tab(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -372,7 +368,7 @@ pub(super) fn draw_overview_tab<B: tui::backend::Backend>(
 
             // System info header
             let mut header_lines = vec![
-                Spans::from(vec![
+                Line::from(vec![
                     Span::styled("󰟀 ", Style::default().fg(Theme::ACCENT)),
                     Span::styled(
                         &info.hostname,
@@ -384,7 +380,7 @@ pub(super) fn draw_overview_tab<B: tui::backend::Backend>(
                     Span::styled("󰌽 ", Style::default().fg(Theme::SUCCESS)),
                     Span::styled(&info.os, Style::default().fg(Theme::TEXT)),
                 ]),
-                Spans::from(vec![
+                Line::from(vec![
                     Span::styled("󰥔 ", Style::default().fg(Theme::WARNING)),
                     Span::styled(
                         format!("Uptime: {}", format_uptime(info.uptime_seconds)),
@@ -403,7 +399,7 @@ pub(super) fn draw_overview_tab<B: tui::backend::Backend>(
             ];
 
             if !failed_units.is_empty() {
-                header_lines.push(Spans::from(vec![
+                header_lines.push(Line::from(vec![
                     Span::styled("󰅙 ", Style::default().fg(Theme::ERROR)),
                     Span::styled(
                         format!(
@@ -439,11 +435,11 @@ pub(super) fn draw_overview_tab<B: tui::backend::Backend>(
                     swap_spans.push(Span::styled(text, style));
                 }
 
-                header_lines.push(Spans::from(swap_spans));
+                header_lines.push(Line::from(swap_spans));
             }
 
             if let Some((text, style)) = commitment_line {
-                header_lines.push(Spans::from(vec![
+                header_lines.push(Line::from(vec![
                     Span::styled("󰾆 ", style),
                     Span::styled(text, style),
                 ]));
@@ -605,46 +601,48 @@ pub(super) fn draw_overview_tab<B: tui::backend::Backend>(
                 })
                 .collect();
 
-            let disk_table = Table::new(disk_rows)
-                .header(
-                    Row::new(vec!["Mount", "Used", "Total", "Usage", "%"]).style(
-                        Style::default()
-                            .fg(Theme::ACCENT)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                )
-                .block(
-                    Block::default()
-                        .title(Span::styled(
-                            "󰋊 Disks",
-                            Style::default().fg(Theme::DISK_COLOR),
-                        ))
-                        .borders(Borders::ALL)
-                        .border_style(Style::default().fg(Theme::BORDER)),
-                )
-                .widths(&[
+            let disk_table = Table::new(
+                disk_rows,
+                [
                     Constraint::Percentage(25),
                     Constraint::Percentage(15),
                     Constraint::Percentage(15),
                     Constraint::Percentage(30),
                     Constraint::Percentage(15),
-                ]);
+                ],
+            )
+            .header(
+                Row::new(vec!["Mount", "Used", "Total", "Usage", "%"]).style(
+                    Style::default()
+                        .fg(Theme::ACCENT)
+                        .add_modifier(Modifier::BOLD),
+                ),
+            )
+            .block(
+                Block::default()
+                    .title(Span::styled(
+                        "󰋊 Disks",
+                        Style::default().fg(Theme::DISK_COLOR),
+                    ))
+                    .borders(Borders::ALL)
+                    .border_style(Style::default().fg(Theme::BORDER)),
+            );
             f.render_widget(disk_table, chunks[3]);
         } else {
             let not_connected = Paragraph::new(vec![
-                Spans::from(Span::styled(
+                Line::from(Span::styled(
                     "󰅛 Not connected",
                     Style::default().fg(Theme::MUTED),
                 )),
-                Spans::from(Span::raw("")),
-                Spans::from(Span::styled("Press ", Style::default().fg(Theme::MUTED))),
-                Spans::from(Span::styled(
+                Line::from(Span::raw("")),
+                Line::from(Span::styled("Press ", Style::default().fg(Theme::MUTED))),
+                Line::from(Span::styled(
                     "Enter",
                     Style::default()
                         .fg(Theme::ACCENT)
                         .add_modifier(Modifier::BOLD),
                 )),
-                Spans::from(Span::styled(
+                Line::from(Span::styled(
                     " to connect to this server",
                     Style::default().fg(Theme::MUTED),
                 )),
@@ -655,19 +653,19 @@ pub(super) fn draw_overview_tab<B: tui::backend::Backend>(
         }
     } else {
         let no_server = Paragraph::new(vec![
-            Spans::from(Span::styled(
+            Line::from(Span::styled(
                 "󰋗 No servers configured",
                 Style::default().fg(Theme::WARNING),
             )),
-            Spans::from(Span::raw("")),
-            Spans::from(Span::styled("Press ", Style::default().fg(Theme::MUTED))),
-            Spans::from(Span::styled(
+            Line::from(Span::raw("")),
+            Line::from(Span::styled("Press ", Style::default().fg(Theme::MUTED))),
+            Line::from(Span::styled(
                 "'a'",
                 Style::default()
                     .fg(Theme::ACCENT)
                     .add_modifier(Modifier::BOLD),
             )),
-            Spans::from(Span::styled(
+            Line::from(Span::styled(
                 " to add a new server",
                 Style::default().fg(Theme::MUTED),
             )),
@@ -678,11 +676,7 @@ pub(super) fn draw_overview_tab<B: tui::backend::Backend>(
     }
 }
 
-pub(super) fn draw_services_tab<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_services_tab(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -745,31 +739,33 @@ pub(super) fn draw_services_tab<B: tui::backend::Backend>(
                 })
                 .collect();
 
-            let table = Table::new(rows)
-                .header(
-                    Row::new(vec!["Name", "Status", "PID", "CPU", "Memory", "Uptime"]).style(
-                        Style::default()
-                            .fg(Theme::ACCENT)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                )
-                .block(block)
-                .widths(&[
+            let table = Table::new(
+                rows,
+                [
                     Constraint::Percentage(30),
                     Constraint::Percentage(15),
                     Constraint::Percentage(10),
                     Constraint::Percentage(10),
                     Constraint::Percentage(15),
                     Constraint::Percentage(20),
-                ])
-                .highlight_style(
+                ],
+            )
+            .header(
+                Row::new(vec!["Name", "Status", "PID", "CPU", "Memory", "Uptime"]).style(
                     Style::default()
-                        .bg(Theme::HIGHLIGHT_BG)
+                        .fg(Theme::ACCENT)
                         .add_modifier(Modifier::BOLD),
-                )
-                .highlight_symbol("▶ ");
+                ),
+            )
+            .block(block)
+            .row_highlight_style(
+                Style::default()
+                    .bg(Theme::HIGHLIGHT_BG)
+                    .add_modifier(Modifier::BOLD),
+            )
+            .highlight_symbol("▶ ");
 
-            let mut state = app.table_state.clone();
+            let mut state = app.table_state;
             f.render_stateful_widget(table, area, &mut state);
         } else {
             let not_connected = Paragraph::new("󰅛 Not connected. Press Enter to connect.")
@@ -816,11 +812,7 @@ fn count_exposed_datastores(ports: &[shared::types::ListeningPortInfo]) -> usize
 }
 
 /// Render the listening sockets and how widely each is bound.
-fn draw_listening_ports<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    ports: &[shared::types::ListeningPortInfo],
-    area: Rect,
-) {
+fn draw_listening_ports(f: &mut Frame, ports: &[shared::types::ListeningPortInfo], area: Rect) {
     let exposed = count_exposed_datastores(ports);
     let (title, title_style) = if exposed > 0 {
         (
@@ -885,32 +877,30 @@ fn draw_listening_ports<B: tui::backend::Backend>(
         })
         .collect();
 
-    let table = Table::new(rows)
-        .header(
-            Row::new(vec!["Port", "Address", "Scope", "Proto", "Process", "PID"]).style(
-                Style::default()
-                    .fg(Theme::ACCENT)
-                    .add_modifier(Modifier::BOLD),
-            ),
-        )
-        .block(block)
-        .widths(&[
+    let table = Table::new(
+        rows,
+        [
             Constraint::Percentage(10),
             Constraint::Percentage(22),
             Constraint::Percentage(18),
             Constraint::Percentage(10),
             Constraint::Percentage(22),
             Constraint::Percentage(10),
-        ]);
+        ],
+    )
+    .header(
+        Row::new(vec!["Port", "Address", "Scope", "Proto", "Process", "PID"]).style(
+            Style::default()
+                .fg(Theme::ACCENT)
+                .add_modifier(Modifier::BOLD),
+        ),
+    )
+    .block(block);
 
     f.render_widget(table, area);
 }
 
-pub(super) fn draw_network_tab<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_network_tab(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -979,39 +969,41 @@ pub(super) fn draw_network_tab<B: tui::backend::Backend>(
                 })
                 .collect();
 
-            let table = Table::new(rows)
-                .header(
-                    Row::new(vec![
-                        "Interface",
-                        "Status",
-                        "IP Address",
-                        "MAC Address",
-                        "Sent",
-                        "Received",
-                    ])
-                    .style(
-                        Style::default()
-                            .fg(Theme::ACCENT)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                )
-                .block(block)
-                .widths(&[
+            let table = Table::new(
+                rows,
+                [
                     Constraint::Percentage(15),
                     Constraint::Percentage(10),
                     Constraint::Percentage(20),
                     Constraint::Percentage(25),
                     Constraint::Percentage(15),
                     Constraint::Percentage(15),
+                ],
+            )
+            .header(
+                Row::new(vec![
+                    "Interface",
+                    "Status",
+                    "IP Address",
+                    "MAC Address",
+                    "Sent",
+                    "Received",
                 ])
-                .highlight_style(
+                .style(
                     Style::default()
-                        .bg(Theme::HIGHLIGHT_BG)
+                        .fg(Theme::ACCENT)
                         .add_modifier(Modifier::BOLD),
-                )
-                .highlight_symbol("▶ ");
+                ),
+            )
+            .block(block)
+            .row_highlight_style(
+                Style::default()
+                    .bg(Theme::HIGHLIGHT_BG)
+                    .add_modifier(Modifier::BOLD),
+            )
+            .highlight_symbol("▶ ");
 
-            let mut state = app.table_state.clone();
+            let mut state = app.table_state;
             f.render_stateful_widget(table, interfaces_area, &mut state);
 
             if let Some(ports_area) = ports_area {
@@ -1033,11 +1025,7 @@ pub(super) fn draw_network_tab<B: tui::backend::Backend>(
     }
 }
 
-pub(super) fn draw_containers_tab<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_containers_tab(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -1096,8 +1084,8 @@ pub(super) fn draw_containers_tab<B: tui::backend::Backend>(
 
                     Row::new(vec![
                         Cell::from(Span::styled(&c.name, Style::default().fg(Theme::TEXT))),
-                        Cell::from(Spans::from(image_spans)),
-                        Cell::from(Spans::from(status_spans)),
+                        Cell::from(Line::from(image_spans)),
+                        Cell::from(Line::from(status_spans)),
                         Cell::from(Span::styled(
                             format!("{:>5.1}%", c.cpu_percent),
                             if c.cpu_percent > 80.0 {
@@ -1152,21 +1140,11 @@ pub(super) fn draw_containers_tab<B: tui::backend::Backend>(
                 })
                 .collect();
 
-            let table = Table::new(rows)
-                .header(
-                    Row::new(vec![
-                        "Name", "Image", "Status", "CPU", "Memory", "MEM %", "Restarts", "Swap",
-                    ])
-                    .style(
-                        Style::default()
-                            .fg(Theme::ACCENT)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                )
-                .block(block)
-                // Sums to 94%: the table inserts a space between columns, and
-                // claiming the full width would push the last one off screen
-                .widths(&[
+            // Sums to 94%: the table inserts a space between columns, and
+            // claiming the full width would push the last one off screen
+            let table = Table::new(
+                rows,
+                [
                     Constraint::Percentage(17),
                     Constraint::Percentage(15),
                     Constraint::Percentage(14),
@@ -1175,15 +1153,27 @@ pub(super) fn draw_containers_tab<B: tui::backend::Backend>(
                     Constraint::Percentage(9),
                     Constraint::Percentage(8),
                     Constraint::Percentage(10),
+                ],
+            )
+            .header(
+                Row::new(vec![
+                    "Name", "Image", "Status", "CPU", "Memory", "MEM %", "Restarts", "Swap",
                 ])
-                .highlight_style(
+                .style(
                     Style::default()
-                        .bg(Theme::HIGHLIGHT_BG)
+                        .fg(Theme::ACCENT)
                         .add_modifier(Modifier::BOLD),
-                )
-                .highlight_symbol("▶ ");
+                ),
+            )
+            .block(block)
+            .row_highlight_style(
+                Style::default()
+                    .bg(Theme::HIGHLIGHT_BG)
+                    .add_modifier(Modifier::BOLD),
+            )
+            .highlight_symbol("▶ ");
 
-            let mut state = app.table_state.clone();
+            let mut state = app.table_state;
 
             // A summary line, only when there is something to say
             match summarize_container_risks(containers) {
@@ -1195,7 +1185,7 @@ pub(super) fn draw_containers_tab<B: tui::backend::Backend>(
 
                     f.render_stateful_widget(table, chunks[0], &mut state);
 
-                    let banner = Paragraph::new(Spans::from(vec![
+                    let banner = Paragraph::new(Line::from(vec![
                         Span::styled(" 󰀦 ", Style::default().fg(Theme::WARNING)),
                         Span::styled(summary, Style::default().fg(Theme::WARNING)),
                     ]));
@@ -1219,11 +1209,7 @@ pub(super) fn draw_containers_tab<B: tui::backend::Backend>(
     }
 }
 
-pub(super) fn draw_systemd_tab<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_systemd_tab(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let area = draw_scheduled_jobs(f, app, area);
     let failed = app
         .get_selected_server()
@@ -1251,11 +1237,7 @@ pub(super) fn draw_systemd_tab<B: tui::backend::Backend>(
 }
 
 /// Scheduled jobs remain visible after a successful oneshot becomes inactive.
-fn draw_scheduled_jobs<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) -> Rect {
+fn draw_scheduled_jobs(f: &mut Frame, app: &DashboardApp, area: Rect) -> Rect {
     let cached = app
         .get_selected_server()
         .and_then(|s| app.scheduled_jobs_cache.get(&s.id));
@@ -1308,35 +1290,37 @@ fn draw_scheduled_jobs<B: tui::backend::Backend>(
             })
             .collect(),
     };
-    let table = Table::new(rows)
-        .header(Row::new(vec![
-            "Job",
-            "State",
-            "Last attempt",
-            "Last success",
-            "Next run",
-            "Result",
-        ]))
-        .block(
-            Block::default()
-                .title("Scheduled jobs")
-                .borders(Borders::ALL),
-        )
-        .widths(&[
+    let table = Table::new(
+        rows,
+        [
             Constraint::Percentage(18),
             Constraint::Percentage(12),
             Constraint::Percentage(18),
             Constraint::Percentage(18),
             Constraint::Percentage(18),
             Constraint::Percentage(16),
-        ]);
+        ],
+    )
+    .header(Row::new(vec![
+        "Job",
+        "State",
+        "Last attempt",
+        "Last success",
+        "Next run",
+        "Result",
+    ]))
+    .block(
+        Block::default()
+            .title("Scheduled jobs")
+            .borders(Borders::ALL),
+    );
     f.render_widget(table, parts[0]);
     parts[1]
 }
 
 /// Render the host-wide list of units in the `failed` state.
-fn draw_systemd_failed_units<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
+fn draw_systemd_failed_units(
+    f: &mut Frame,
     failed: &[shared::types::SystemdFailedUnit],
     area: Rect,
 ) {
@@ -1375,26 +1359,28 @@ fn draw_systemd_failed_units<B: tui::backend::Backend>(
         })
         .collect();
 
-    let table = Table::new(rows)
-        .header(
-            Row::new(vec!["Unit", "Description", "Since"]).style(
-                Style::default()
-                    .fg(Theme::ACCENT)
-                    .add_modifier(Modifier::BOLD),
-            ),
-        )
-        .block(block)
-        .widths(&[
+    let table = Table::new(
+        rows,
+        [
             Constraint::Percentage(35),
             Constraint::Percentage(45),
             Constraint::Percentage(20),
-        ]);
+        ],
+    )
+    .header(
+        Row::new(vec!["Unit", "Description", "Since"]).style(
+            Style::default()
+                .fg(Theme::ACCENT)
+                .add_modifier(Modifier::BOLD),
+        ),
+    )
+    .block(block);
 
     f.render_widget(table, area);
 }
 
 /// Render the units explicitly configured for monitoring.
-fn draw_systemd_units<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardApp, area: Rect) {
+fn draw_systemd_units(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -1455,30 +1441,32 @@ fn draw_systemd_units<B: tui::backend::Backend>(f: &mut Frame<B>, app: &Dashboar
                 })
                 .collect();
 
-            let table = Table::new(rows)
-                .header(
-                    Row::new(vec!["Unit", "Status", "PID", "Memory", "Started"]).style(
-                        Style::default()
-                            .fg(Theme::ACCENT)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                )
-                .block(block)
-                .widths(&[
+            let table = Table::new(
+                rows,
+                [
                     Constraint::Percentage(35),
                     Constraint::Percentage(25),
                     Constraint::Percentage(10),
                     Constraint::Percentage(15),
                     Constraint::Percentage(15),
-                ])
-                .highlight_style(
+                ],
+            )
+            .header(
+                Row::new(vec!["Unit", "Status", "PID", "Memory", "Started"]).style(
                     Style::default()
-                        .bg(Theme::HIGHLIGHT_BG)
+                        .fg(Theme::ACCENT)
                         .add_modifier(Modifier::BOLD),
-                )
-                .highlight_symbol("▶ ");
+                ),
+            )
+            .block(block)
+            .row_highlight_style(
+                Style::default()
+                    .bg(Theme::HIGHLIGHT_BG)
+                    .add_modifier(Modifier::BOLD),
+            )
+            .highlight_symbol("▶ ");
 
-            let mut state = app.table_state.clone();
+            let mut state = app.table_state;
             f.render_stateful_widget(table, area, &mut state);
         } else {
             let not_connected = Paragraph::new("󰅛 Not connected. Press Enter to connect.")
@@ -1542,11 +1530,7 @@ fn format_renewal_status(name: Option<&str>, status: Option<&str>) -> (String, S
     }
 }
 
-pub(super) fn draw_tls_tab<B: tui::backend::Backend>(
-    f: &mut Frame<B>,
-    app: &DashboardApp,
-    area: Rect,
-) {
+pub(super) fn draw_tls_tab(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -1589,7 +1573,7 @@ pub(super) fn draw_tls_tab<B: tui::backend::Backend>(
         snapshot.renewal_unit_status.as_deref(),
     );
     f.render_widget(
-        Paragraph::new(Spans::from(vec![
+        Paragraph::new(Line::from(vec![
             Span::styled(" 󰑐 ", renewal_style),
             Span::styled(renewal_text, renewal_style),
         ])),
@@ -1630,36 +1614,38 @@ pub(super) fn draw_tls_tab<B: tui::backend::Backend>(
         })
         .collect();
 
-    let table = Table::new(rows)
-        .header(
-            Row::new(vec![
-                "Certificate",
-                "Remaining",
-                "Expires",
-                "SANs",
-                "Issuer",
-            ])
-            .style(
-                Style::default()
-                    .fg(Theme::ACCENT)
-                    .add_modifier(Modifier::BOLD),
-            ),
-        )
-        .widths(&[
+    let table = Table::new(
+        rows,
+        [
             Constraint::Percentage(30),
             Constraint::Percentage(16),
             Constraint::Percentage(14),
             Constraint::Percentage(8),
             Constraint::Percentage(26),
+        ],
+    )
+    .header(
+        Row::new(vec![
+            "Certificate",
+            "Remaining",
+            "Expires",
+            "SANs",
+            "Issuer",
         ])
-        .highlight_style(
+        .style(
             Style::default()
-                .bg(Theme::HIGHLIGHT_BG)
+                .fg(Theme::ACCENT)
                 .add_modifier(Modifier::BOLD),
-        )
-        .highlight_symbol("▶ ");
+        ),
+    )
+    .row_highlight_style(
+        Style::default()
+            .bg(Theme::HIGHLIGHT_BG)
+            .add_modifier(Modifier::BOLD),
+    )
+    .highlight_symbol("▶ ");
 
-    let mut state = app.table_state.clone();
+    let mut state = app.table_state;
     f.render_stateful_widget(table, chunks[1], &mut state);
 }
 
@@ -1667,10 +1653,10 @@ pub(super) fn draw_tls_tab<B: tui::backend::Backend>(
 mod tests {
     use super::*;
     use chrono::Utc;
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
     use shared::notifications::NotificationConfig;
     use shared::types::*;
-    use tui::backend::TestBackend;
-    use tui::Terminal;
     use uuid::Uuid;
 
     fn create_test_app() -> DashboardApp {
@@ -1724,9 +1710,9 @@ mod tests {
         }
     }
 
-    fn render_app_to_buffer<F>(app: &DashboardApp, draw_fn: F) -> tui::buffer::Buffer
+    fn render_app_to_buffer<F>(app: &DashboardApp, draw_fn: F) -> ratatui::buffer::Buffer
     where
-        F: FnOnce(&mut Frame<TestBackend>, &DashboardApp, Rect),
+        F: FnOnce(&mut Frame, &DashboardApp, Rect),
     {
         let backend = TestBackend::new(120, 40);
         let mut terminal = Terminal::new(backend).unwrap();
@@ -1739,8 +1725,8 @@ mod tests {
         terminal.backend().buffer().clone()
     }
 
-    fn buffer_contains(buffer: &tui::buffer::Buffer, text: &str) -> bool {
-        let content: String = buffer.content.iter().map(|c| c.symbol.clone()).collect();
+    fn buffer_contains(buffer: &ratatui::buffer::Buffer, text: &str) -> bool {
+        let content: String = buffer.content.iter().map(|c| c.symbol()).collect();
         content.contains(text)
     }
 

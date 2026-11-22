@@ -22,7 +22,8 @@ use crate::types::{
     SystemInfo, SystemdFailedUnit, TlsSnapshot, VersionStatus,
 };
 use chrono::{DateTime, Duration, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 /// Every check the audit knows how to run.
@@ -30,7 +31,8 @@ use std::collections::BTreeSet;
 /// The string form is the `check` label exported to monitoring systems, so it
 /// is part of the public contract: rename a variant's string and every alert
 /// rule written against it silently stops matching.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Check {
     /// Postgres settings overridden by `ALTER SYSTEM` (`postgresql.auto.conf`)
     PostgresAlterSystemOverride,
@@ -91,7 +93,8 @@ pub enum Check {
 ///
 /// When a source could not be read, its checks have no answer — which is not
 /// the same as having zero findings, and must not be reported as such.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Source {
     System,
     Docker,
@@ -242,70 +245,70 @@ impl Check {
     pub fn guidance(&self) -> Option<Guidance> {
         let g = match self {
             Check::DatastoreExposed => Guidance {
-                why_pt_br: "O banco/cache aceita conexões vindas da internet: qualquer um pode tentar senha, explorar falha da versão ou derrubar o serviço.",
-                fix_pt_br: "Feche a porta: ligue o serviço em 127.0.0.1 ou no IP da VPN (listen_addresses/bind-address), ou bloqueie no firewall (ufw deny <porta>; para porta publicada pelo Docker, publique só em 127.0.0.1:<porta> ou bloqueie em DOCKER-USER). Se aparecer como warning, o agente não conseguiu ler o firewall: confira se o code-monitor-firewall-snapshot.timer está ativo (systemctl status code-monitor-firewall-snapshot.timer).",
-                why_en: "The data store accepts connections from the internet: anyone can try passwords, exploit its version or knock it over.",
-                fix_en: "Close the port: bind the service to 127.0.0.1 or the VPN address (listen_addresses/bind-address), or drop it in the firewall (ufw deny <port>; for a Docker-published port, publish on 127.0.0.1:<port> or drop it in DOCKER-USER). As a warning it means the agent could not read the firewall: check that code-monitor-firewall-snapshot.timer is active (systemctl status code-monitor-firewall-snapshot.timer).",
+                why_pt_br: Cow::Borrowed("O banco/cache aceita conexões vindas da internet: qualquer um pode tentar senha, explorar falha da versão ou derrubar o serviço."),
+                fix_pt_br: Cow::Borrowed("Feche a porta: ligue o serviço em 127.0.0.1 ou no IP da VPN (listen_addresses/bind-address), ou bloqueie no firewall (ufw deny <porta>; para porta publicada pelo Docker, publique só em 127.0.0.1:<porta> ou bloqueie em DOCKER-USER). Se aparecer como warning, o agente não conseguiu ler o firewall: confira se o code-monitor-firewall-snapshot.timer está ativo (systemctl status code-monitor-firewall-snapshot.timer)."),
+                why_en: Cow::Borrowed("The data store accepts connections from the internet: anyone can try passwords, exploit its version or knock it over."),
+                fix_en: Cow::Borrowed("Close the port: bind the service to 127.0.0.1 or the VPN address (listen_addresses/bind-address), or drop it in the firewall (ufw deny <port>; for a Docker-published port, publish on 127.0.0.1:<port> or drop it in DOCKER-USER). As a warning it means the agent could not read the firewall: check that code-monitor-firewall-snapshot.timer is active (systemctl status code-monitor-firewall-snapshot.timer)."),
             },
             Check::DatastoreBoundAllInterfaces => Guidance {
-                why_pt_br: "O serviço escuta em todas as interfaces, mas o firewall barra a internet. Hoje está fechado; uma regra ufw errada ou o firewall desligado o expõe na hora.",
-                fix_pt_br: "Nada urgente. Para defesa em profundidade, ligue o serviço só em 127.0.0.1 e no IP da VPN em vez de 0.0.0.0/::.",
-                why_en: "The service listens on every interface, but the firewall keeps the internet out. It is closed today; one wrong ufw rule or a disabled firewall exposes it at once.",
-                fix_en: "Nothing urgent. For defence in depth, bind it to 127.0.0.1 and the VPN address instead of 0.0.0.0/::.",
+                why_pt_br: Cow::Borrowed("O serviço escuta em todas as interfaces, mas o firewall barra a internet. Hoje está fechado; uma regra ufw errada ou o firewall desligado o expõe na hora."),
+                fix_pt_br: Cow::Borrowed("Nada urgente. Para defesa em profundidade, ligue o serviço só em 127.0.0.1 e no IP da VPN em vez de 0.0.0.0/::."),
+                why_en: Cow::Borrowed("The service listens on every interface, but the firewall keeps the internet out. It is closed today; one wrong ufw rule or a disabled firewall exposes it at once."),
+                fix_en: Cow::Borrowed("Nothing urgent. For defence in depth, bind it to 127.0.0.1 and the VPN address instead of 0.0.0.0/::."),
             },
             Check::SystemdUnitFailed => Guidance {
-                why_pt_br: "Uma unidade do systemd terminou em erro: backup, renovação, montagem ou serviço que deveria estar rodando pode não estar. Como info, é o systemd-networkd-wait-online que estourou o tempo no boot com a rede já online agora (link preso em 'configuring' por RA IPv6 do provedor).",
-                fix_pt_br: "Veja o motivo com journalctl -u <unidade> -b e systemctl status <unidade>; corrija e rode systemctl reset-failed <unidade>. Para o wait-online: limite a espera às interfaces que importam (--interface=eth0 ou --any num drop-in) ou desabilite-o se nada depende de network-online.target.",
-                why_en: "A systemd unit ended in error: a backup, renewal, mount or service that should be running may not be. As info, it is systemd-networkd-wait-online timing out at boot while the network is online now (a link stuck in 'configuring' by the provider's IPv6 RAs).",
-                fix_en: "Read the cause with journalctl -u <unit> -b and systemctl status <unit>; fix it and run systemctl reset-failed <unit>. For wait-online: limit the wait to the links that matter (--interface=eth0 or --any in a drop-in) or disable it if nothing needs network-online.target.",
+                why_pt_br: Cow::Borrowed("Uma unidade do systemd terminou em erro: backup, renovação, montagem ou serviço que deveria estar rodando pode não estar. Como info, é o systemd-networkd-wait-online que estourou o tempo no boot com a rede já online agora (link preso em 'configuring' por RA IPv6 do provedor)."),
+                fix_pt_br: Cow::Borrowed("Veja o motivo com journalctl -u <unidade> -b e systemctl status <unidade>; corrija e rode systemctl reset-failed <unidade>. Para o wait-online: limite a espera às interfaces que importam (--interface=eth0 ou --any num drop-in) ou desabilite-o se nada depende de network-online.target."),
+                why_en: Cow::Borrowed("A systemd unit ended in error: a backup, renewal, mount or service that should be running may not be. As info, it is systemd-networkd-wait-online timing out at boot while the network is online now (a link stuck in 'configuring' by the provider's IPv6 RAs)."),
+                fix_en: Cow::Borrowed("Read the cause with journalctl -u <unit> -b and systemctl status <unit>; fix it and run systemctl reset-failed <unit>. For wait-online: limit the wait to the links that matter (--interface=eth0 or --any in a drop-in) or disable it if nothing needs network-online.target."),
             },
             Check::ContainerUnhealthy => Guidance {
-                why_pt_br: "Um container em execução está falhando o próprio healthcheck agora: a aplicação provavelmente não está atendendo.",
-                fix_pt_br: "Veja docker inspect --format '{{json .State.Health}}' <container> e docker logs <container>; corrija a aplicação ou a dependência (banco, rede) e reinicie se preciso.",
-                why_en: "A running container is failing its own healthcheck now: the application is probably not serving.",
-                fix_en: "Check docker inspect --format '{{json .State.Health}}' <container> and docker logs <container>; fix the application or its dependency (database, network) and restart if needed.",
+                why_pt_br: Cow::Borrowed("Um container em execução está falhando o próprio healthcheck agora: a aplicação provavelmente não está atendendo."),
+                fix_pt_br: Cow::Borrowed("Veja docker inspect --format '{{json .State.Health}}' <container> e docker logs <container>; corrija a aplicação ou a dependência (banco, rede) e reinicie se preciso."),
+                why_en: Cow::Borrowed("A running container is failing its own healthcheck now: the application is probably not serving."),
+                fix_en: Cow::Borrowed("Check docker inspect --format '{{json .State.Health}}' <container> and docker logs <container>; fix the application or its dependency (database, network) and restart if needed."),
             },
             Check::ContainersStopped => Guidance {
-                why_pt_br: "Containers parados ficam ocupando disco (camadas, logs, volumes anônimos) e confundem quem lê docker ps -a; sobras de deploy blue/green são o caso comum.",
-                fix_pt_br: "Confira com docker ps -a --filter status=exited e remova o que não volta mais (docker rm <container> ou docker container prune --filter until=72h). Se o deploy deixa '-previous-*', faça-o limpar as versões antigas.",
-                why_en: "Stopped containers keep using disk (layers, logs, anonymous volumes) and clutter docker ps -a; blue/green deploy leftovers are the usual case.",
-                fix_en: "List them with docker ps -a --filter status=exited and remove what will not come back (docker rm <container> or docker container prune --filter until=72h). If the deploy leaves '-previous-*' copies, make it clean old versions up.",
+                why_pt_br: Cow::Borrowed("Containers parados ficam ocupando disco (camadas, logs, volumes anônimos) e confundem quem lê docker ps -a; sobras de deploy blue/green são o caso comum."),
+                fix_pt_br: Cow::Borrowed("Confira com docker ps -a --filter status=exited e remova o que não volta mais (docker rm <container> ou docker container prune --filter until=72h). Se o deploy deixa '-previous-*', faça-o limpar as versões antigas."),
+                why_en: Cow::Borrowed("Stopped containers keep using disk (layers, logs, anonymous volumes) and clutter docker ps -a; blue/green deploy leftovers are the usual case."),
+                fix_en: Cow::Borrowed("List them with docker ps -a --filter status=exited and remove what will not come back (docker rm <container> or docker container prune --filter until=72h). If the deploy leaves '-previous-*' copies, make it clean old versions up."),
             },
             Check::MemoryOvercommitted => Guidance {
-                why_pt_br: "A configuração (work_mem x max_connections, shared_buffers, limites de containers, -Xmx) promete mais memória do que o host tem. Só vira warning/critical quando o host também está sem memória (menos de 10% disponível, PSI some >= 10% ou paginação intensa); fora disso é info.",
-                fix_pt_br: "Reduza o maior contribuinte: max_connections/work_mem do Postgres (use pgbouncer), limites de containers super dimensionados ou -Xmx; ou aumente a RAM.",
-                why_en: "The configuration (work_mem x max_connections, shared_buffers, container limits, -Xmx) promises more memory than the host has. It is a warning/critical only while the host is also short of memory (under 10% available, PSI some >= 10% or heavy paging); otherwise info.",
-                fix_en: "Shrink the largest contributor: Postgres max_connections/work_mem (put pgbouncer in front), oversized container limits or -Xmx; or add RAM.",
+                why_pt_br: Cow::Borrowed("A configuração (work_mem x max_connections, shared_buffers, limites de containers, -Xmx) promete mais memória do que o host tem. Só vira warning/critical quando o host também está sem memória (menos de 10% disponível, PSI some >= 10% ou paginação intensa); fora disso é info."),
+                fix_pt_br: Cow::Borrowed("Reduza o maior contribuinte: max_connections/work_mem do Postgres (use pgbouncer), limites de containers super dimensionados ou -Xmx; ou aumente a RAM."),
+                why_en: Cow::Borrowed("The configuration (work_mem x max_connections, shared_buffers, container limits, -Xmx) promises more memory than the host has. It is a warning/critical only while the host is also short of memory (under 10% available, PSI some >= 10% or heavy paging); otherwise info."),
+                fix_en: Cow::Borrowed("Shrink the largest contributor: Postgres max_connections/work_mem (put pgbouncer in front), oversized container limits or -Xmx; or add RAM."),
             },
             Check::SwapoffWouldExceedLimit => Guidance {
-                why_pt_br: "O container tem páginas em swap; se o swap do host for desligado (swapoff), ele passa do limite e o kernel mata o processo (OOM). É checagem prévia: info normalmente, warning se o container já está no limite de RAM vivendo do swap.",
-                fix_pt_br: "Antes de swapoff, aumente o limite do container (mem_limit) ou reduza o uso dele. Se for warning, aumente o limite ou corrija o consumo agora.",
-                why_en: "The container has pages in swap; if the host's swap is cleared (swapoff) it goes over its limit and the kernel kills it (OOM). A pre-flight check: info normally, warning if the container already sits at its RAM limit living on swap.",
-                fix_en: "Before swapoff, raise the container's limit (mem_limit) or cut its usage. As a warning, raise the limit or fix the consumption now.",
+                why_pt_br: Cow::Borrowed("O container tem páginas em swap; se o swap do host for desligado (swapoff), ele passa do limite e o kernel mata o processo (OOM). É checagem prévia: info normalmente, warning se o container já está no limite de RAM vivendo do swap."),
+                fix_pt_br: Cow::Borrowed("Antes de swapoff, aumente o limite do container (mem_limit) ou reduza o uso dele. Se for warning, aumente o limite ou corrija o consumo agora."),
+                why_en: Cow::Borrowed("The container has pages in swap; if the host's swap is cleared (swapoff) it goes over its limit and the kernel kills it (OOM). A pre-flight check: info normally, warning if the container already sits at its RAM limit living on swap."),
+                fix_en: Cow::Borrowed("Before swapoff, raise the container's limit (mem_limit) or cut its usage. As a warning, raise the limit or fix the consumption now."),
             },
             Check::ImageNewerAvailable => Guidance {
-                why_pt_br: "A imagem está numa tag de versão fixa e o registry já publicou uma versão mais nova na mesma linha (mesmo major, mesma variante, sem pré-lançamento). Tag fixa nunca muda de digest, então sem este aviso o atraso passa despercebido.",
-                fix_pt_br: "Leia as notas de versão, troque a tag no compose/manifest para a indicada depois da seta e recrie o container (docker compose pull && docker compose up -d). Se a imagem é congelada de propósito, inclua-a em skip_patterns.",
-                why_en: "The image runs a pinned version tag and the registry has published a newer version in the same line (same major, same variant, no pre-release). A pinned tag never changes digest, so without this the lag goes unnoticed.",
-                fix_en: "Read the release notes, bump the tag in the compose file/manifest to the one after the arrow and recreate the container (docker compose pull && docker compose up -d). If the image is frozen on purpose, add it to skip_patterns.",
+                why_pt_br: Cow::Borrowed("A imagem está numa tag de versão fixa e o registry já publicou uma versão mais nova na mesma linha (mesmo major, mesma variante, sem pré-lançamento). Tag fixa nunca muda de digest, então sem este aviso o atraso passa despercebido."),
+                fix_pt_br: Cow::Borrowed("Leia as notas de versão, troque a tag no compose/manifest para a indicada depois da seta e recrie o container (docker compose pull && docker compose up -d). Se a imagem é congelada de propósito, inclua-a em skip_patterns."),
+                why_en: Cow::Borrowed("The image runs a pinned version tag and the registry has published a newer version in the same line (same major, same variant, no pre-release). A pinned tag never changes digest, so without this the lag goes unnoticed."),
+                fix_en: Cow::Borrowed("Read the release notes, bump the tag in the compose file/manifest to the one after the arrow and recreate the container (docker compose pull && docker compose up -d). If the image is frozen on purpose, add it to skip_patterns."),
             },
             Check::ComposeDrift => Guidance {
-                why_pt_br: "O container em execução não bate com o docker-compose que o declara (porta/bind, volume, rede, restart, imagem ou chave de ambiente). Nada falha hoje; o próximo docker compose up recria o container pelo arquivo e desfaz a diferença sem erro e sem log.",
-                fix_pt_br: "Veja o detalhe em /findings e decida qual lado está certo: se o container está certo, leve a mudança para o compose (ou o .env) e versione; se o arquivo está certo, rode docker compose up -d <serviço> numa janela controlada. Divergência intencional: silencie o serviço em [compose_drift] silence no config.toml.",
-                why_en: "The running container does not match the docker-compose file that declares it (port/bind, volume, network, restart, image or environment key). Nothing fails today; the next docker compose up recreates the container from the file and undoes the difference, with no error and no log.",
-                fix_en: "Read the detail in /findings and decide which side is right: if the container is, carry the change into the compose file (or .env) and commit it; if the file is, run docker compose up -d <service> in a controlled window. For an intended divergence, silence the service under [compose_drift] silence in config.toml.",
+                why_pt_br: Cow::Borrowed("O container em execução não bate com o docker-compose que o declara (porta/bind, volume, rede, restart, imagem ou chave de ambiente). Nada falha hoje; o próximo docker compose up recria o container pelo arquivo e desfaz a diferença sem erro e sem log."),
+                fix_pt_br: Cow::Borrowed("Veja o detalhe em /findings e decida qual lado está certo: se o container está certo, leve a mudança para o compose (ou o .env) e versione; se o arquivo está certo, rode docker compose up -d <serviço> numa janela controlada. Divergência intencional: silencie o serviço em [compose_drift] silence no config.toml."),
+                why_en: Cow::Borrowed("The running container does not match the docker-compose file that declares it (port/bind, volume, network, restart, image or environment key). Nothing fails today; the next docker compose up recreates the container from the file and undoes the difference, with no error and no log."),
+                fix_en: Cow::Borrowed("Read the detail in /findings and decide which side is right: if the container is, carry the change into the compose file (or .env) and commit it; if the file is, run docker compose up -d <service> in a controlled window. For an intended divergence, silence the service under [compose_drift] silence in config.toml."),
             },
             Check::ComposeDowngradeRisk => Guidance {
-                why_pt_br: "O compose declara uma tag mais antiga do que a imagem em execução (o container foi atualizado sem atualizar o arquivo). O próximo docker compose up reverte a versão; com migrations já aplicadas, binário antigo sobre schema novo é perda de dados, não só downgrade.",
-                fix_pt_br: "Atualize a tag no compose (ou a variável no .env) para a versão em execução e versione o arquivo antes de qualquer compose up. Não rode compose up nesse serviço até corrigir.",
-                why_en: "The compose file declares an older tag than the running image (the container was upgraded without updating the file). The next docker compose up rolls the version back; with migrations already applied, an old binary on a new schema is data loss, not just a downgrade.",
-                fix_en: "Set the tag in the compose file (or the variable in .env) to the running version and commit it before any compose up. Do not run compose up on this service until then.",
+                why_pt_br: Cow::Borrowed("O compose declara uma tag mais antiga do que a imagem em execução (o container foi atualizado sem atualizar o arquivo). O próximo docker compose up reverte a versão; com migrations já aplicadas, binário antigo sobre schema novo é perda de dados, não só downgrade."),
+                fix_pt_br: Cow::Borrowed("Atualize a tag no compose (ou a variável no .env) para a versão em execução e versione o arquivo antes de qualquer compose up. Não rode compose up nesse serviço até corrigir."),
+                why_en: Cow::Borrowed("The compose file declares an older tag than the running image (the container was upgraded without updating the file). The next docker compose up rolls the version back; with migrations already applied, an old binary on a new schema is data loss, not just a downgrade."),
+                fix_en: Cow::Borrowed("Set the tag in the compose file (or the variable in .env) to the running version and commit it before any compose up. Do not run compose up on this service until then."),
             },
             Check::ComposeUnreadable => Guidance {
-                why_pt_br: "O agente não conseguiu ler ou entender o compose indicado nos labels do container (permissão, arquivo removido, YAML inválido ou recurso não suportado como extends/include). A divergência desse serviço está indeterminada, não limpa.",
-                fix_pt_br: "Confira o motivo no detalhe. Para permissão, dê leitura ao usuário do code-monitor no diretório do projeto e no compose (por exemplo, grupo com r-x no diretório e r-- nos arquivos). Se o arquivo mudou de lugar, recrie o container a partir do novo caminho.",
-                why_en: "The agent could not read or understand the compose file named in the container's labels (permissions, file removed, invalid YAML or an unsupported feature such as extends/include). Drift for this service is unknown, not clean.",
-                fix_en: "Check the reason in the detail. For permissions, give the code-monitor user read access to the project directory and the compose files (for example a group with r-x on the directory and r-- on the files). If the file moved, recreate the container from the new path.",
+                why_pt_br: Cow::Borrowed("O agente não conseguiu ler ou entender o compose indicado nos labels do container (permissão, arquivo removido, YAML inválido ou recurso não suportado como extends/include). A divergência desse serviço está indeterminada, não limpa."),
+                fix_pt_br: Cow::Borrowed("Confira o motivo no detalhe. Para permissão, dê leitura ao usuário do code-monitor no diretório do projeto e no compose (por exemplo, grupo com r-x no diretório e r-- nos arquivos). Se o arquivo mudou de lugar, recrie o container a partir do novo caminho."),
+                why_en: Cow::Borrowed("The agent could not read or understand the compose file named in the container's labels (permissions, file removed, invalid YAML or an unsupported feature such as extends/include). Drift for this service is unknown, not clean."),
+                fix_en: Cow::Borrowed("Check the reason in the detail. For permissions, give the code-monitor user read access to the project directory and the compose files (for example a group with r-x on the directory and r-- on the files). If the file moved, recreate the container from the new path."),
             },
             _ => return None,
         };
@@ -319,10 +322,38 @@ impl std::fmt::Display for Check {
     }
 }
 
+mod severity_serde {
+    use crate::alerts::AlertSeverity;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(
+        severity: &AlertSeverity,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&severity.to_string())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<AlertSeverity, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        match raw.to_ascii_lowercase().as_str() {
+            "info" => Ok(AlertSeverity::Info),
+            "warning" => Ok(AlertSeverity::Warning),
+            "critical" => Ok(AlertSeverity::Critical),
+            other => Err(serde::de::Error::unknown_variant(
+                other,
+                &["info", "warning", "critical"],
+            )),
+        }
+    }
+}
+
 /// One conclusion about one object on the host.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Finding {
     pub check: Check,
+    #[serde(with = "severity_serde")]
     pub severity: AlertSeverity,
     /// The object the finding is about: a unit, a container, a certificate,
     /// `cluster/database`, `address:port`, or `host` for host-wide checks.
@@ -345,19 +376,20 @@ pub struct Finding {
 ///
 /// Static per check, so it costs nothing per finding and never reaches the
 /// Prometheus labels (whose values must stay short and stable).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Guidance {
-    pub why_pt_br: &'static str,
-    pub fix_pt_br: &'static str,
-    pub why_en: &'static str,
-    pub fix_en: &'static str,
+    pub why_pt_br: Cow<'static, str>,
+    pub fix_pt_br: Cow<'static, str>,
+    pub why_en: Cow<'static, str>,
+    pub fix_en: Cow<'static, str>,
 }
 
 /// Everything collected from a host in one pass.
 ///
 /// Each source is `None` when its collector failed or is not available, so a
 /// check can tell "nothing found" from "could not look".
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct HostSnapshot {
     pub system: Option<SystemInfo>,
     pub disk_policy: crate::operations::DiskPolicy,
@@ -1739,7 +1771,7 @@ COMMIT
             now(),
         );
         assert_eq!(findings[0].guidance, Check::DatastoreExposed.guidance());
-        let json = serde_json::to_value(findings[0].guidance.unwrap()).unwrap();
+        let json = serde_json::to_value(findings[0].guidance.as_ref().unwrap()).unwrap();
         assert!(json["fix_pt_br"].as_str().unwrap().contains("firewall"));
     }
 
@@ -1864,5 +1896,275 @@ COMMIT
                 ("mariadb_schema_empty", "app/ghost"),
             ]
         );
+    }
+
+    #[test]
+    fn check_and_source_serde_match_as_str_and_round_trip() {
+        for &check in Check::ALL {
+            let json = serde_json::to_string(&check).unwrap();
+            assert_eq!(json, format!("\"{}\"", check.as_str()));
+            let round_trip: Check = serde_json::from_str(&json).unwrap();
+            assert_eq!(round_trip, check);
+        }
+
+        for &source in Source::ALL.iter().chain(std::iter::once(&Source::Network)) {
+            let json = serde_json::to_string(&source).unwrap();
+            assert_eq!(json, format!("\"{}\"", source.as_str()));
+            let round_trip: Source = serde_json::from_str(&json).unwrap();
+            assert_eq!(round_trip, source);
+        }
+    }
+
+    #[test]
+    fn finding_json_round_trip() {
+        let with_guidance = Finding {
+            check: Check::DatastoreExposed,
+            severity: AlertSeverity::Critical,
+            target: "0.0.0.0:5432".into(),
+            value: 5432.0,
+            detail: Some("the firewall accepts new connections from public addresses".into()),
+            guidance: Check::DatastoreExposed.guidance(),
+        };
+        let json = serde_json::to_string(&with_guidance).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["check"], "datastore_exposed");
+        assert_eq!(value["severity"], "critical");
+        assert_eq!(value["target"], "0.0.0.0:5432");
+        assert_eq!(value["value"], 5432.0);
+        assert!(value["guidance"]["why_en"].as_str().is_some());
+
+        let decoded: Finding = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, with_guidance);
+
+        let without_guidance = Finding {
+            check: Check::ImageDrift,
+            severity: AlertSeverity::Info,
+            target: "library/nginx:1".into(),
+            value: 1.0,
+            detail: None,
+            guidance: None,
+        };
+        let json_min = serde_json::to_string(&without_guidance).unwrap();
+        let decoded_min: Finding = serde_json::from_str(&json_min).unwrap();
+        assert_eq!(decoded_min, without_guidance);
+
+        // PascalCase severity also deserializes cleanly for compatibility
+        let pascal_json = json_min.replace("\"info\"", "\"Info\"");
+        let decoded_pascal: Finding = serde_json::from_str(&pascal_json).unwrap();
+        assert_eq!(decoded_pascal, without_guidance);
+    }
+
+    #[test]
+    fn host_snapshot_json_round_trip() {
+        use crate::compose::{
+            ComposeAssessment, ComposeDifference, ComposeField, ComposeStatus, DowngradeRisk,
+        };
+        use crate::operations::{DiskMountPolicy, DiskPolicy, DiskThresholds, ScheduledJob};
+
+        let mut sys = system(16 << 30);
+        sys.disk_info = vec![DiskInfo {
+            device: "/dev/sda1".into(),
+            mount_point: "/".into(),
+            filesystem_type: "ext4".into(),
+            total_bytes: 100 << 30,
+            used_bytes: 85 << 30,
+            available_bytes: 15 << 30,
+            usage_percent: 85.0,
+        }];
+        sys.swap = SwapInfo {
+            total_bytes: 4 << 30,
+            used_bytes: 1 << 30,
+            in_pages_per_sec: 10.0,
+            out_pages_per_sec: 5.0,
+        };
+        sys.memory_pressure = Some(MemoryPressure {
+            some_avg60: 2.5,
+            full_avg60: 0.5,
+            full_total_seconds: 12.0,
+        });
+
+        let mut ctr = container("api");
+        ctr.memory_limit_set = true;
+        ctr.memory_usage_bytes = 980;
+        ctr.swap_bytes = Some(200);
+        ctr.health_detail = Some(ContainerHealthDetail {
+            failing_streak: 2,
+            last_output: "HTTP 503".into(),
+            last_exit_code: 1,
+            last_checked_at: Some(now()),
+        });
+        ctr.image_version = Some(ImageVersionInfo {
+            image_ref: "app/api:1.2".into(),
+            registry: "ghcr.io".into(),
+            repository: "app/api".into(),
+            tag: "1.2".into(),
+            local_digest: Some("sha256:aaa".into()),
+            remote_digest: Some("sha256:bbb".into()),
+            status: VersionStatus::Drifted,
+            latest_tag: Some("1.3".into()),
+            checked_at: Some(now()),
+            error: None,
+        });
+
+        let snapshot = HostSnapshot {
+            system: Some(sys),
+            disk_policy: DiskPolicy {
+                defaults: DiskThresholds::default(),
+                mounts: vec![DiskMountPolicy {
+                    mount: "/data".into(),
+                    thresholds: DiskThresholds {
+                        warning_percent: 75.0,
+                        critical_percent: 90.0,
+                        warning_available_bytes: 20 << 30,
+                        critical_available_bytes: 5 << 30,
+                    },
+                }],
+                ignored_mounts: vec!["/mnt/backup".into()],
+            },
+            scheduled_jobs: Some(vec![ScheduledJob {
+                name: "pg-backup".into(),
+                service: "pg-backup.service".into(),
+                timer: "pg-backup.timer".into(),
+                max_interval_seconds: 86400,
+                collection_up: true,
+                timer_active: true,
+                running: false,
+                last_run: now().timestamp() - 300,
+                last_success: now().timestamp() - 290,
+                next_run: now().timestamp() + 86100,
+                result: "success".into(),
+                exit_code: 0,
+            }]),
+            containers: Some(vec![ctr]),
+            processes: vec![("java".into(), "java -Xmx1g -jar app.jar".into())],
+            postgres: Some(vec![PostgresClusterInfo {
+                name: "main".into(),
+                host: "127.0.0.1".into(),
+                port: 5432,
+                databases: vec![PostgresDatabaseInfo {
+                    name: "app".into(),
+                    size_bytes: 500 << 20,
+                    num_backends: 4,
+                    cache_hit_ratio: 99.2,
+                    transactions: 12345,
+                    stats_reset_at: Some(now() - Duration::days(10)),
+                }],
+                connections_total: 4,
+                connections_by_state: vec![ConnectionStateCount {
+                    state: "active".into(),
+                    count: 4,
+                }],
+                cache_hit_ratio: 99.2,
+                top_queries: vec![TopQuery {
+                    query: "SELECT 1".into(),
+                    calls: 100,
+                    total_exec_time_ms: 50.0,
+                    mean_exec_time_ms: 0.5,
+                }],
+                timestamp: now(),
+                settings: vec![PostgresSetting {
+                    name: "shared_buffers".into(),
+                    value: "16384".into(),
+                    unit: Some("8kB".into()),
+                    source: "configuration file".into(),
+                    source_file: Some("/etc/postgresql/16/main/postgresql.conf".into()),
+                    source_line: Some(120),
+                }],
+            }]),
+            mariadb: Some(vec![MariaDBClusterInfo {
+                name: "maria".into(),
+                host: "127.0.0.1".into(),
+                port: 3306,
+                schemas: vec![MariaDBSchemaInfo {
+                    name: "shop".into(),
+                    size_bytes: 10 << 20,
+                    table_count: 15,
+                    last_write_at: Some(now()),
+                    write_time_available: true,
+                }],
+                connections_active: 2,
+                connections_total: 5,
+                innodb_status: Some("ok".into()),
+                processes: vec![MariaDBProcessInfo {
+                    id: 1,
+                    user: "app".into(),
+                    host: "localhost".into(),
+                    db: Some("shop".into()),
+                    command: "Sleep".into(),
+                    time_seconds: 12,
+                    state: String::new(),
+                    info: None,
+                }],
+                timestamp: now(),
+            }]),
+            systemd_failed: Some(vec![failed("systemd-networkd-wait-online.service")]),
+            tls: Some(TlsSnapshot {
+                certificates: vec![TlsCertificateInfo {
+                    name: "example.com".into(),
+                    domains: vec!["example.com".into(), "www.example.com".into()],
+                    issuer: "R11".into(),
+                    not_after: Some(now() + Duration::days(10)),
+                    days_until_expiry: 10,
+                    source: "127.0.0.1:443".into(),
+                    orphaned: false,
+                }],
+                renewal_unit_name: Some("certbot.timer".into()),
+                renewal_unit_status: Some("active".into()),
+            }),
+            ports: Some(vec![db_port("0.0.0.0", 5432)]),
+            firewall: Some(firewall(IPTABLES_UFW, Some(IPTABLES_UFW))),
+            network: Some(NetworkState {
+                online_state: Some("online".into()),
+                links: crate::network::parse_networkctl_list(NETWORKCTL_LIST),
+            }),
+            compose: Some(vec![
+                ComposeAssessment {
+                    target: "stack/web".into(),
+                    container: "stack-web-1".into(),
+                    status: ComposeStatus::InSync,
+                },
+                ComposeAssessment {
+                    target: "stack/api".into(),
+                    container: "stack-api-1".into(),
+                    status: ComposeStatus::Drifted {
+                        differences: vec![ComposeDifference {
+                            field: ComposeField::Restart,
+                            item: String::new(),
+                            declared: "always".into(),
+                            running: "no".into(),
+                        }],
+                        downgrade: Some(DowngradeRisk {
+                            declared: "app/api:1.1".into(),
+                            running: "app/api:1.2".into(),
+                        }),
+                    },
+                },
+                ComposeAssessment {
+                    target: "stack/legacy".into(),
+                    container: "stack-legacy-1".into(),
+                    status: ComposeStatus::Unreadable {
+                        reason: "permission denied".into(),
+                    },
+                },
+            ]),
+        };
+
+        let json = serde_json::to_string(&snapshot).unwrap();
+        let decoded: HostSnapshot = serde_json::from_str(&json).unwrap();
+
+        assert_eq!(
+            decoded.system.as_ref().unwrap().hostname,
+            snapshot.system.as_ref().unwrap().hostname
+        );
+        assert_eq!(decoded.processes, snapshot.processes);
+        assert_eq!(decoded.firewall, snapshot.firewall);
+        assert_eq!(decoded.network, snapshot.network);
+        assert_eq!(decoded.compose, snapshot.compose);
+        assert_eq!(
+            serde_json::to_value(&decoded).unwrap(),
+            serde_json::to_value(&snapshot).unwrap()
+        );
+        // Evaluation on the deserialized snapshot yields the exact same findings
+        assert_eq!(evaluate(&decoded, now()), evaluate(&snapshot, now()));
     }
 }

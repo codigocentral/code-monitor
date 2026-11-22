@@ -27,7 +27,7 @@ The project originated from a Portuguese requirements document (`necessidade.md`
 - **Workspace**: Cargo workspace with 3 crates (`shared`, `server`, `client`)
 - **Async Runtime**: Tokio
 - **RPC Framework**: gRPC via `tonic` (protobuf compiled with `prost` / `tonic-prost-build`)
-- **TUI Framework**: `tui-rs` + `crossterm`
+- **TUI Framework**: `ratatui` + `crossterm`
 - **System Info**: `sysinfo` crate
 - **HTTP Health Server**: `axum` (server health checks on port 8080)
 - **Docker API**: `bollard`

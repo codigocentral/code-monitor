@@ -12,16 +12,16 @@ use crossterm::execute;
 #[cfg(not(test))]
 use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 use crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen};
+use ratatui::backend::CrosstermBackend;
+use ratatui::layout::{Constraint, Direction, Layout};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Borders, Clear, List, ListItem, Paragraph, Wrap};
+use ratatui::Terminal;
 use shared::types::*;
 use std::io;
 #[cfg(test)]
 use tests::{disable_raw_mode, enable_raw_mode};
-use tui::backend::CrosstermBackend;
-use tui::layout::{Constraint, Direction, Layout};
-use tui::style::{Color, Modifier, Style};
-use tui::text::{Span, Spans};
-use tui::widgets::{Block, Borders, Clear, List, ListItem, Paragraph, Wrap};
-use tui::Terminal;
 
 pub struct UiState {
     pub servers: Vec<ServerEndpoint>,
@@ -105,11 +105,11 @@ fn create_server_list(state: &UiState) -> List<'_> {
         .iter()
         .map(|server| {
             let content = vec![
-                Spans::from(Span::styled(
+                Line::from(Span::styled(
                     format!("📊 {}", server.name),
                     Style::default().fg(Color::Cyan),
                 )),
-                Spans::from(Span::styled(
+                Line::from(Span::styled(
                     format!("   {}:{}", server.address, server.port),
                     Style::default().fg(Color::Gray),
                 )),
@@ -158,11 +158,11 @@ fn format_bytes(bytes: u64) -> String {
 mod tests {
     use super::*;
     use chrono::TimeZone;
+    use ratatui::{buffer::Buffer, layout::Rect, widgets::Widget, TerminalOptions, Viewport};
     use std::{
         io::Write,
         sync::{Arc, Mutex},
     };
-    use tui::{buffer::Buffer, layout::Rect, widgets::Widget, TerminalOptions, Viewport};
 
     // Raw-mode SDK calls are replaced at the import boundary in unit builds.
     // No physical terminal mode is changed by either constructor or shutdown.
@@ -213,7 +213,7 @@ mod tests {
         Terminal::with_options(
             backend,
             TerminalOptions {
-                viewport: Viewport::fixed(Rect::new(0, 0, 80, 24)),
+                viewport: Viewport::Fixed(Rect::new(0, 0, 80, 24)),
             },
         )
     }
@@ -341,7 +341,7 @@ mod tests {
         let text = buffer
             .content
             .iter()
-            .map(|cell| cell.symbol.as_str())
+            .map(|cell| cell.symbol())
             .collect::<String>();
         assert!(text.contains("Alpha"));
         assert!(text.contains("Beta"));

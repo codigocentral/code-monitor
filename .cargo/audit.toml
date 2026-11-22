@@ -6,14 +6,10 @@
 
 [advisories]
 ignore = [
-    # `tui` is unmaintained; its successor is `ratatui`. The client dashboard is
-    # built on tui 0.19 (render functions, terminal setup and the test backend),
-    # so the swap is a migration of its own, tracked separately. tui has no
-    # known vulnerability.
-    "RUSTSEC-2023-0049",
-    # `chrono` is flagged unmaintained with no fixed release. It is the date
-    # type across the protocol, storage and collectors; replacing it (jiff or
-    # time) is a cross-crate change, tracked with the tui migration. chrono has
-    # no known vulnerability.
+    # `chrono` is flagged unmaintained (no known vulnerability, no patched
+    # release as of 2026-11). It is the timestamp type across the protocol,
+    # SQLite storage, and collectors in all three crates. Decision (#27):
+    # keep ignored for now and track replacing it with `jiff` or `time` in a
+    # dedicated cross-crate migration once we confirm the advisory stands.
     "RUSTSEC-2026-0543",
 ]

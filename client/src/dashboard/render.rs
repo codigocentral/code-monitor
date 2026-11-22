@@ -1,7 +1,7 @@
-use tui::{
+use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
-    text::{Span, Spans},
+    text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Tabs},
     Frame,
 };
@@ -38,8 +38,8 @@ impl Theme {
     pub(super) const DISK_COLOR: Color = Color::Rgb(166, 227, 161);
 }
 
-pub(super) fn draw_ui<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardApp) {
-    let size = f.size();
+pub(super) fn draw_ui(f: &mut Frame, app: &DashboardApp) {
+    let size = f.area();
 
     // Create main layout
     let chunks = Layout::default()
@@ -92,7 +92,7 @@ pub(super) fn draw_ui<B: tui::backend::Backend>(f: &mut Frame<B>, app: &Dashboar
     }
 }
 
-fn draw_help_bar<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardApp, area: Rect) {
+fn draw_help_bar(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let help_text = match app.input_mode {
         InputMode::AddServer => "Enter value, then press Enter. Press Esc to cancel.",
         InputMode::EditToken => "Enter token, then press Enter. Press Esc to cancel.",
@@ -115,7 +115,7 @@ fn draw_help_bar<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardApp,
         },
     };
 
-    let help = Paragraph::new(Spans::from(vec![
+    let help = Paragraph::new(Line::from(vec![
         Span::styled(" ", Style::default()),
         Span::styled(help_text, Style::default().fg(Theme::MUTED)),
     ]));
@@ -123,8 +123,8 @@ fn draw_help_bar<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardApp,
     f.render_widget(help, area);
 }
 
-fn draw_header<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardApp, area: Rect) {
-    let titles: Vec<Spans> = Tab::ALL
+fn draw_header(f: &mut Frame, app: &DashboardApp, area: Rect) {
+    let titles: Vec<Line> = Tab::ALL
         .iter()
         .enumerate()
         .map(|(i, tab)| {
@@ -136,7 +136,7 @@ fn draw_header<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardApp, a
             } else {
                 Style::default().fg(Theme::MUTED)
             };
-            Spans::from(Span::styled(format!(" {} [{}] ", t, i + 1), style))
+            Line::from(Span::styled(format!(" {} [{}] ", t, i + 1), style))
         })
         .collect();
 
@@ -161,6 +161,7 @@ fn draw_header<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardApp, a
         )
         .select(app.current_tab.index())
         .style(Style::default().fg(Theme::MUTED))
+        .highlight_style(Style::default())
         .divider(Span::styled(" │ ", Style::default().fg(Theme::BORDER)));
 
     f.render_widget(tabs, area);
@@ -176,7 +177,7 @@ fn draw_header<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardApp, a
     f.render_widget(status, status_area);
 }
 
-fn draw_main_content<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardApp, area: Rect) {
+fn draw_main_content(f: &mut Frame, app: &DashboardApp, area: Rect) {
     // Split into sidebar (servers) and main panel
     let chunks = Layout::default()
         .direction(Direction::Horizontal)
@@ -203,7 +204,7 @@ fn draw_main_content<B: tui::backend::Backend>(f: &mut Frame<B>, app: &Dashboard
     }
 }
 
-fn draw_server_list<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardApp, area: Rect) {
+fn draw_server_list(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let items: Vec<ListItem> = app
         .servers
         .iter()
@@ -215,7 +216,7 @@ fn draw_server_list<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardA
                 _ => ("󰅛", Theme::MUTED),
             };
 
-            let content = Spans::from(vec![
+            let content = Line::from(vec![
                 Span::styled(
                     format!("{} ", status_icon),
                     Style::default().fg(status_color),
@@ -246,11 +247,11 @@ fn draw_server_list<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardA
         )
         .highlight_symbol("▶ ");
 
-    let mut state = app.server_list_state.clone();
+    let mut state = app.server_list_state;
     f.render_stateful_widget(server_list, area, &mut state);
 }
 
-fn draw_status_bar<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardApp, area: Rect) {
+fn draw_status_bar(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let now = chrono::Local::now().format("%H:%M:%S").to_string();
 
     let status_spans = if app.status_message.is_empty() {
@@ -269,7 +270,7 @@ fn draw_status_bar<B: tui::backend::Backend>(f: &mut Frame<B>, app: &DashboardAp
         ]
     };
 
-    let status = Paragraph::new(Spans::from(status_spans)).block(
+    let status = Paragraph::new(Line::from(status_spans)).block(
         Block::default()
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
