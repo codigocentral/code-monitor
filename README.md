@@ -49,7 +49,7 @@ Code Monitor is a **high-performance, low-overhead system monitoring platform** 
 ### Client Dashboard (`monitor-client`)
 - Interactive Terminal UI (TUI) powered by `ratatui` / `crossterm`.
 - Multi-server switching from a single pane of glass.
-- 8 dedicated operational tabs: Overview, Services, Processes, Network, Containers, Postgres, MariaDB, Systemd.
+- 9 dedicated operational tabs: Overview, Services, Processes, Network, Containers, Postgres, MariaDB, Systemd, TLS.
 - Local historical metric caching using embedded SQLite.
 
 ---
@@ -147,14 +147,76 @@ sudo systemctl start code-monitor-server
 ./monitor-server --address 0.0.0.0 --port 50051
 ```
 
-### 4. Running the Client TUI
-```bash
-# Launch interactive dashboard
-monitor-client
+### 4. Installing and Opening the Client TUI
 
-# Or connect directly to a remote host
-monitor-client connect 203.0.113.10 --port 50051
+The client is the terminal dashboard you run on your own machine. Install it
+with the same script, choosing the client component:
+
+```bash
+# Linux / macOS
+curl -sSL https://github.com/codigocentral/code-monitor/releases/latest/download/install.sh | sudo bash -s -- --component client
 ```
+
+```powershell
+# Windows (PowerShell)
+$env:CODE_MONITOR_COMPONENT = "client"
+iwr https://github.com/codigocentral/code-monitor/releases/latest/download/install.ps1 -UseB | iex
+```
+
+Each monitored server needs three things: its address, the gRPC port
+(`50051` by default) and its access token. Print the token **on the server**:
+
+```bash
+sudo monitor-server --config /etc/code-monitor/config.toml show-token
+```
+
+Then, on your machine, register the server once and open the dashboard:
+
+```bash
+monitor-client add --name web-01 --address 203.0.113.10 --token <token>
+monitor-client            # opens the dashboard
+```
+
+You can also add servers from inside the dashboard with `a`, or interactively
+with `monitor-client connect 203.0.113.10`.
+
+#### Using the dashboard
+
+The dashboard connects to every configured server when it opens; while a
+server is connecting its panel shows *Connecting…*. Select a server in the left
+column and:
+
+| Key | Action |
+|---|---|
+| `Enter` | Connect to (or disconnect from) the selected server |
+| `1`–`9`, `Tab` | Switch tabs: Overview, Services, Processes, Network, Containers, Postgres, MariaDB, Systemd, TLS |
+| `↑` `↓` / `j` `k` | Move between servers or rows |
+| `a` / `Del` | Add / remove a server |
+| `t` | Set the selected server's token |
+| `A` | Alerts |
+| `s` | Settings |
+| `?` | Help with every shortcut |
+| `q` | Quit |
+
+#### Where the client keeps its files
+
+The client reads the same configuration from any directory. It looks for it in
+this order:
+
+1. `--config <path>`
+2. the `CODE_MONITOR_CLIENT_CONFIG` environment variable
+3. `./client-config.toml`, if it exists (layout used up to 0.2.x)
+4. `~/.config/code-monitor/client-config.toml` on Linux and macOS
+   (`$XDG_CONFIG_HOME` is honoured), `%APPDATA%\code-monitor\client-config.toml`
+   on Windows
+
+The local metrics history (`code-monitor.db`) and, while the dashboard is open,
+its log (`client.log`) are stored next to the configuration file. The configuration holds access tokens, so it is written
+owner-only (`0600`, in a `0700` directory).
+
+Other useful commands: `monitor-client list` shows the configured servers,
+`monitor-client monitor` prints metrics without the dashboard (add
+`--format json` for scripts), and `monitor-client --help` lists everything.
 
 ---
 

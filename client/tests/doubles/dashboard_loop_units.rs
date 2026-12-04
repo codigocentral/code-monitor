@@ -372,9 +372,15 @@ async fn periodic_refresh_uses_virtual_elapsed_time() {
 async fn dashboard_lifecycle_uses_only_buffer_and_restores_screen() {
     unit_terminal::reset(None);
     unit_events::script(vec![(100, Ok(Some(key(KeyCode::Char('q')))))]);
-    run_dashboard(vec![], 5, NotificationConfig::default(), None)
-        .await
-        .unwrap();
+    run_dashboard(
+        vec![],
+        5,
+        NotificationConfig::default(),
+        None,
+        "code-monitor.db".into(),
+    )
+    .await
+    .unwrap();
     unit_terminal::STATE.with(|state| {
         let state = state.borrow();
         assert_eq!(state.calls.first(), Some(&"enable"));
@@ -398,9 +404,15 @@ async fn dashboard_bootstrap_autoconnect_success_and_error_use_transport_double(
             sdk::reject_next();
         }
         unit_events::script(vec![(100, Ok(Some(key(KeyCode::Char('q')))))]);
-        run_dashboard(vec![server.clone()], 5, NotificationConfig::default(), None)
-            .await
-            .unwrap();
+        run_dashboard(
+            vec![server.clone()],
+            5,
+            NotificationConfig::default(),
+            None,
+            "code-monitor.db".into(),
+        )
+        .await
+        .unwrap();
         unit_terminal::STATE.with(|state| {
             assert_eq!(
                 state
@@ -419,34 +431,48 @@ async fn dashboard_lifecycle_propagates_each_sdk_error() {
     // Error positions before the event poll do not consume any input.
     for operation in ["enable", "write", "flush", "size", "draw", "draw-flush"] {
         unit_terminal::reset(Some((operation, 1)));
-        let error = run_dashboard(vec![], 5, NotificationConfig::default(), None)
-            .await
-            .unwrap_err();
+        let error = run_dashboard(
+            vec![],
+            5,
+            NotificationConfig::default(),
+            None,
+            "code-monitor.db".into(),
+        )
+        .await
+        .unwrap_err();
         assert!(error.to_string().contains(operation));
     }
     for operation in ["disable", "backend-write", "backend-flush", "show"] {
         unit_terminal::reset(Some((operation, 1)));
         unit_events::script(vec![(100, Ok(Some(key(KeyCode::Char('q')))))]);
-        assert!(
-            run_dashboard(vec![], 5, NotificationConfig::default(), None)
-                .await
-                .unwrap_err()
-                .to_string()
-                .contains(operation)
-        );
+        assert!(run_dashboard(
+            vec![],
+            5,
+            NotificationConfig::default(),
+            None,
+            "code-monitor.db".into()
+        )
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains(operation));
     }
     unit_terminal::reset(None);
     unit_events::script(vec![(
         0,
         Err(std::io::Error::other("unit poll lifecycle error")),
     )]);
-    assert!(
-        run_dashboard(vec![], 5, NotificationConfig::default(), None)
-            .await
-            .unwrap_err()
-            .to_string()
-            .contains("poll lifecycle")
-    );
+    assert!(run_dashboard(
+        vec![],
+        5,
+        NotificationConfig::default(),
+        None,
+        "code-monitor.db".into()
+    )
+    .await
+    .unwrap_err()
+    .to_string()
+    .contains("poll lifecycle"));
     unit_terminal::STATE.with(|state| assert!(state.borrow().calls.contains(&"disable")));
 }
 #[tokio::test]
@@ -608,9 +634,15 @@ async fn startup_policy_disabled_and_initial_draw_failure() {
     assert!(app.connected_clients.is_empty());
     assert!(app.status_message.is_empty());
     unit_terminal::reset(Some(("draw", 1)));
-    let error = run_dashboard(endpoints, 5, NotificationConfig::default(), None)
-        .await
-        .unwrap_err();
+    let error = run_dashboard(
+        endpoints,
+        5,
+        NotificationConfig::default(),
+        None,
+        "code-monitor.db".into(),
+    )
+    .await
+    .unwrap_err();
     assert!(error.to_string().contains("draw refused"));
 }
 #[test]

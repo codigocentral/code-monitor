@@ -85,6 +85,11 @@ impl ClientConfigManager {
         &self.config_path
     }
 
+    /// Local metrics history that belongs to this configuration.
+    pub fn storage_path(&self) -> std::path::PathBuf {
+        crate::paths::storage_path_for(&self.config_path)
+    }
+
     pub fn add_server(&mut self, server: ServerEndpoint) -> Result<()> {
         let mut config = self.load_config()?;
 

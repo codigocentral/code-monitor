@@ -51,6 +51,7 @@ mod cli;
 mod client;
 mod config;
 mod dashboard;
+mod paths;
 mod storage;
 mod tls;
 mod ui;
@@ -88,15 +89,37 @@ async fn main() -> Result<()> {
         _ => tracing::Level::INFO,
     };
 
-    tracing_subscriber::fmt().with_max_level(log_level).init();
+    // If no command provided, open the interactive dashboard
+    let command = args.command.unwrap_or(cli::Commands::Dashboard);
+    let config_path = paths::config_path(args.config.as_deref())?;
+
+    // The dashboard owns the terminal: a log line written to stdout would be
+    // drawn over the panels. In that mode logs go to a file next to the config.
+    if matches!(command, cli::Commands::Dashboard) {
+        let log_path = paths::log_path_for(&config_path);
+        match std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)
+        {
+            Ok(file) => tracing_subscriber::fmt()
+                .with_max_level(log_level)
+                .with_ansi(false)
+                .with_writer(std::sync::Mutex::new(file))
+                .init(),
+            Err(_) => tracing_subscriber::fmt()
+                .with_max_level(log_level)
+                .with_writer(std::io::sink)
+                .init(),
+        }
+    } else {
+        tracing_subscriber::fmt().with_max_level(log_level).init();
+    }
 
     info!("Starting system monitoring client...");
 
     // Load configuration
-    let mut config_manager = ClientConfigManager::new(&args.config)?;
-
-    // If no command provided, open the interactive dashboard
-    let command = args.command.unwrap_or(cli::Commands::Dashboard);
+    let mut config_manager = ClientConfigManager::new(&config_path)?;
 
     match command {
         cli::Commands::Init { force } => {
@@ -155,10 +178,10 @@ async fn main() -> Result<()> {
             export_metrics(&config_manager, server, format, output, hours).await?;
         }
         cli::Commands::StorageStats => {
-            show_storage_stats().await?;
+            show_storage_stats(&config_manager.storage_path()).await?;
         }
         cli::Commands::Purge { days } => {
-            purge_storage(days).await?;
+            purge_storage(&config_manager.storage_path(), days).await?;
         }
     }
 
@@ -785,6 +808,7 @@ async fn run_dashboard(config_manager: &ClientConfigManager) -> Result<()> {
         config.update_interval_seconds,
         config.notifications,
         config.tls,
+        config_manager.storage_path(),
     )
     .await?;
 
@@ -965,7 +989,7 @@ async fn export_metrics(
 ) -> Result<()> {
     use crate::storage::MetricsStorage;
 
-    let storage = MetricsStorage::new("code-monitor.db")?;
+    let storage = MetricsStorage::new(config_manager.storage_path())?;
 
     let config = config_manager.load_config()?;
 
@@ -1042,10 +1066,10 @@ async fn export_metrics(
     Ok(())
 }
 
-async fn show_storage_stats() -> Result<()> {
+async fn show_storage_stats(storage_path: &std::path::Path) -> Result<()> {
     use crate::storage::MetricsStorage;
 
-    let storage = MetricsStorage::new("code-monitor.db")?;
+    let storage = MetricsStorage::new(storage_path)?;
     let stats = storage.get_stats()?;
 
     println!();
@@ -1073,12 +1097,12 @@ async fn show_storage_stats() -> Result<()> {
     Ok(())
 }
 
-async fn purge_storage(days: i64) -> Result<()> {
+async fn purge_storage(storage_path: &std::path::Path, days: i64) -> Result<()> {
     use crate::storage::MetricsStorage;
 
     println!("Purging metrics older than {} days...", days);
 
-    let storage = MetricsStorage::new("code-monitor.db")?;
+    let storage = MetricsStorage::new(storage_path)?;
     let deleted = storage.purge_old(days)?;
 
     println!("✅ Deleted {} old records", deleted);

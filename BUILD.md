@@ -69,7 +69,7 @@ log_level = "info"
 ```
 
 ### Client Configuration  
-Create `client-config.toml`:
+Create `~/.config/code-monitor/client-config.toml` (or pass `--config <path>`):
 ```toml
 update_interval_seconds = 5
 auto_reconnect = true

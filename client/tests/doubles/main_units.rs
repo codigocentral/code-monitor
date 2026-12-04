@@ -434,7 +434,9 @@ async fn statistics_and_purge_use_scripted_sql_and_surface_failures() {
                 }]]),
             });
         }
-        show_storage_stats().await.unwrap();
+        show_storage_stats(std::path::Path::new("code-monitor.db"))
+            .await
+            .unwrap();
         assert!(state.lock().unwrap().expected.is_empty());
     }
     let state = queue_storage();
@@ -448,10 +450,16 @@ async fn statistics_and_purge_use_scripted_sql_and_surface_failures() {
         parameters: vec![],
         reply: Reply::Execute(0),
     });
-    purge_storage(7).await.unwrap();
+    purge_storage(std::path::Path::new("code-monitor.db"), 7)
+        .await
+        .unwrap();
     assert!(state.lock().unwrap().expected.is_empty());
-    assert!(show_storage_stats().await.is_err());
-    assert!(purge_storage(7).await.is_err());
+    assert!(show_storage_stats(std::path::Path::new("code-monitor.db"))
+        .await
+        .is_err());
+    assert!(purge_storage(std::path::Path::new("code-monitor.db"), 7)
+        .await
+        .is_err());
 }
 #[tokio::test]
 async fn monitoring_loop_samples_formats_and_reconnects_without_timers() {
@@ -547,7 +555,7 @@ fn bootstrap_dispatches_each_command_with_owned_config_and_providers() {
     let path = manager.config_path().to_owned();
     let invoke = |command| {
         crate::unit_bootstrap::next(CliArgs {
-            config: path.clone(),
+            config: Some(path.clone()),
             log_level: "info".into(),
             command,
         });
@@ -584,6 +592,8 @@ fn bootstrap_dispatches_each_command_with_owned_config_and_providers() {
     }))
     .unwrap();
     assert!(state.lock().unwrap().expected.is_empty());
+    let redirected = || crate::unit_bootstrap::logging::REDIRECTED.with(|r| r.get());
+    let before = redirected();
     for command in [None, Some(cli::Commands::Dashboard)] {
         dashboard::unit_terminal::reset(None);
         dashboard::unit_events::script(vec![(
@@ -597,6 +607,9 @@ fn bootstrap_dispatches_each_command_with_owned_config_and_providers() {
         )]);
         invoke(command).unwrap();
     }
+    // The dashboard owns the terminal: both runs log to client.log, not stdout.
+    assert_eq!(redirected(), before + 2);
+    assert!(crate::paths::log_path_for(&path).exists());
     console::lines(&["", "", "", "Initial", "fixture.invalid", "1", "", "", "no"]);
     invoke(Some(cli::Commands::Init { force: false })).unwrap();
     let id = manager.load_config().unwrap().servers[0].id;
@@ -842,14 +855,18 @@ async fn export_history_and_statistics_query_failures_propagate() {
         parameters: vec![],
         reply: Reply::Error,
     });
-    assert!(show_storage_stats().await.is_err());
+    assert!(show_storage_stats(std::path::Path::new("code-monitor.db"))
+        .await
+        .is_err());
     let state = queue_storage();
     state.lock().unwrap().expected.push_back(Expected {
         sql: "DELETE FROM metrics WHERE timestamp < ?1",
         parameters: vec![Value::Integer(1_700_000_000 - 7 * 86400)],
         reply: Reply::Error,
     });
-    assert!(purge_storage(7).await.is_err());
+    assert!(purge_storage(std::path::Path::new("code-monitor.db"), 7)
+        .await
+        .is_err());
 }
 #[tokio::test]
 async fn list_reports_configured_token_and_description_without_mutating_config() {
@@ -919,14 +936,14 @@ fn bootstrap_propagates_errors_from_every_fallible_command() {
             queue_storage();
         }
         crate::unit_bootstrap::next(CliArgs {
-            config: path.clone(),
+            config: Some(path.clone()),
             log_level: "info".into(),
             command: Some(command),
         });
         assert!(main().is_err());
     }
     crate::unit_bootstrap::next(CliArgs {
-        config: dir.path().join("missing/never.toml"),
+        config: Some(dir.path().join("missing/never.toml")),
         log_level: "info".into(),
         command: Some(cli::Commands::List),
     });

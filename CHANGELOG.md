@@ -7,8 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
+### Added
+
+- Server: optional HTTP push mode (`[push]`, off by default). After each audit
+  pass the agent can forward the host snapshot to an ingest endpoint over
+  `http(s)`, authenticated with the `X-Ingest-Token` header. A push still in
+  flight is never piled up.
+- Server: `GET /snapshot` on the local health server returns the full host
+  snapshot and the evaluated findings as JSON.
+
 ### Changed
 
+- Client: the configuration no longer depends on the directory you start
+  `monitor-client` from. Without `--config`, it uses
+  `$CODE_MONITOR_CLIENT_CONFIG`, then `./client-config.toml` if it already
+  exists (so existing setups keep working), then
+  `~/.config/code-monitor/client-config.toml` (`%APPDATA%\code-monitor` on
+  Windows). The metrics history `code-monitor.db` now lives next to the
+  configuration file instead of the current directory.
+- Client dashboard: while a server is connecting, the Overview shows
+  *Connecting…* instead of *Not connected / Press Enter*, and a failed
+  connection shows the error with a hint to retry.
+- Client dashboard: migrated to ratatui 0.30 and crossterm 0.29.
+- Client dashboard: log lines no longer print over the panels. While the
+  dashboard is open, logs go to `client.log` next to the configuration file;
+  the other commands keep logging to the terminal.
+- README: how to install the client, register a server and use the dashboard
+  keys.
 - Product page redesigned on the Código Central brand (graphite, lime, Sora,
   Inter and JetBrains Mono), with real screenshots of the terminal dashboard
   taken against demo servers, Open Graph images in English and Portuguese, and

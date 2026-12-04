@@ -27,9 +27,11 @@ pub const VERSION: &str = concat!(
 #[command(about = "System monitoring client - Run without arguments to open interactive dashboard")]
 #[command(version = VERSION)]
 pub struct CliArgs {
-    /// Configuration file path
-    #[arg(short, long, default_value = "client-config.toml")]
-    pub config: PathBuf,
+    /// Configuration file path. Default: $CODE_MONITOR_CLIENT_CONFIG, then
+    /// ./client-config.toml if it exists, then
+    /// ~/.config/code-monitor/client-config.toml (%APPDATA%\code-monitor on Windows)
+    #[arg(short, long)]
+    pub config: Option<PathBuf>,
 
     /// Log level (trace, debug, info, warn, error)
     #[arg(short, long, default_value = "info")]
@@ -383,7 +385,10 @@ mod tests {
     #[test]
     fn verify_cli_default_config_path() {
         let args = CliArgs::parse_from(vec!["monitor-client"]);
-        assert_eq!(args.config, PathBuf::from("client-config.toml"));
+        // No flag: the location is resolved at runtime by `paths::config_path`.
+        assert_eq!(args.config, None);
+        let args = CliArgs::parse_from(vec!["monitor-client", "-c", "custom.toml"]);
+        assert_eq!(args.config, Some(PathBuf::from("custom.toml")));
         assert_eq!(args.log_level, "info");
     }
 

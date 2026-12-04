@@ -7,7 +7,7 @@ use ratatui::{
 };
 use shared::types::ServiceStatus;
 
-use crate::dashboard::DashboardApp;
+use crate::dashboard::{ConnectionStatus, DashboardApp};
 
 use super::{format_bytes, format_uptime, Theme};
 
@@ -322,6 +322,52 @@ fn summarize_failed_units(failed: &[shared::types::SystemdFailedUnit]) -> String
     summary
 }
 
+/// What the Overview shows while there is no system snapshot yet. A server
+/// that is still connecting (the dashboard connects on startup) must not be
+/// shown as "Not connected / Press Enter".
+fn overview_status_lines(status: Option<&ConnectionStatus>) -> Vec<Line<'static>> {
+    let muted = Style::default().fg(Theme::MUTED);
+    let accent = Style::default()
+        .fg(Theme::ACCENT)
+        .add_modifier(Modifier::BOLD);
+    match status {
+        Some(ConnectionStatus::Connecting) => vec![
+            Line::from(Span::styled("󰔟 Connecting…", accent)),
+            Line::from(Span::raw("")),
+            Line::from(Span::styled(
+                "Waiting for the first metrics from the server",
+                muted,
+            )),
+        ],
+        Some(ConnectionStatus::Connected) => vec![
+            Line::from(Span::styled("󰔟 Connected", accent)),
+            Line::from(Span::raw("")),
+            Line::from(Span::styled(
+                "Waiting for the first metrics from the server",
+                muted,
+            )),
+        ],
+        Some(ConnectionStatus::Error(error)) => vec![
+            Line::from(Span::styled(
+                "󰅛 Connection failed",
+                Style::default().fg(Theme::ERROR),
+            )),
+            Line::from(Span::styled(error.clone(), muted)),
+            Line::from(Span::raw("")),
+            Line::from(Span::styled("Press ", muted)),
+            Line::from(Span::styled("Enter", accent)),
+            Line::from(Span::styled(" to try again", muted)),
+        ],
+        _ => vec![
+            Line::from(Span::styled("󰅛 Not connected", muted)),
+            Line::from(Span::raw("")),
+            Line::from(Span::styled("Press ", muted)),
+            Line::from(Span::styled("Enter", accent)),
+            Line::from(Span::styled(" to connect to this server", muted)),
+        ],
+    }
+}
+
 pub(super) fn draw_overview_tab(f: &mut Frame, app: &DashboardApp, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
@@ -629,26 +675,10 @@ pub(super) fn draw_overview_tab(f: &mut Frame, app: &DashboardApp, area: Rect) {
             );
             f.render_widget(disk_table, chunks[3]);
         } else {
-            let not_connected = Paragraph::new(vec![
-                Line::from(Span::styled(
-                    "󰅛 Not connected",
-                    Style::default().fg(Theme::MUTED),
-                )),
-                Line::from(Span::raw("")),
-                Line::from(Span::styled("Press ", Style::default().fg(Theme::MUTED))),
-                Line::from(Span::styled(
-                    "Enter",
-                    Style::default()
-                        .fg(Theme::ACCENT)
-                        .add_modifier(Modifier::BOLD),
-                )),
-                Line::from(Span::styled(
-                    " to connect to this server",
-                    Style::default().fg(Theme::MUTED),
-                )),
-            ])
-            .alignment(Alignment::Center)
-            .block(block);
+            let not_connected =
+                Paragraph::new(overview_status_lines(app.connection_status.get(&server.id)))
+                    .alignment(Alignment::Center)
+                    .block(block);
             f.render_widget(not_connected, area);
         }
     } else {
@@ -1651,6 +1681,28 @@ pub(super) fn draw_tls_tab(f: &mut Frame, app: &DashboardApp, area: Rect) {
 
 #[cfg(test)]
 mod tests {
+    use super::overview_status_lines;
+    use crate::dashboard::ConnectionStatus;
+
+    fn text(status: Option<&ConnectionStatus>) -> String {
+        overview_status_lines(status)
+            .iter()
+            .flat_map(|line| line.spans.iter().map(|span| span.content.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn overview_placeholder_follows_the_connection_status() {
+        assert!(text(Some(&ConnectionStatus::Connecting)).contains("Connecting"));
+        assert!(!text(Some(&ConnectionStatus::Connecting)).contains("Press"));
+        assert!(text(Some(&ConnectionStatus::Connected)).contains("Waiting for the first metrics"));
+        let failed = text(Some(&ConnectionStatus::Error("refused".into())));
+        assert!(failed.contains("Connection failed") && failed.contains("refused"));
+        assert!(failed.contains("try again"));
+        assert!(text(Some(&ConnectionStatus::Disconnected)).contains("Not connected"));
+        assert!(text(None).contains("to connect to this server"));
+    }
+
     use super::*;
     use chrono::Utc;
     use ratatui::backend::TestBackend;

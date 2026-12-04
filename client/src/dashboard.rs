@@ -208,10 +208,27 @@ pub enum ConnectionStatus {
 }
 
 impl DashboardApp {
+    /// Test fixture: history in `./code-monitor.db`, as the tests' SQLite double expects.
+    #[cfg(test)]
     pub fn new(
         servers: Vec<ServerEndpoint>,
         notifications: NotificationConfig,
         tls_config: Option<shared::types::ClientTlsConfig>,
+    ) -> Self {
+        Self::with_storage_path(
+            servers,
+            notifications,
+            tls_config,
+            std::path::Path::new(crate::paths::STORAGE_FILE),
+        )
+    }
+
+    /// Same as `new`, with the metrics history at `storage_path`.
+    pub fn with_storage_path(
+        servers: Vec<ServerEndpoint>,
+        notifications: NotificationConfig,
+        tls_config: Option<shared::types::ClientTlsConfig>,
+        storage_path: &std::path::Path,
     ) -> Self {
         let mut server_list_state = ListState::default();
         if !servers.is_empty() {
@@ -224,7 +241,7 @@ impl DashboardApp {
             .collect();
 
         // Initialize storage
-        let storage = MetricsStorage::new("code-monitor.db")
+        let storage = MetricsStorage::new(storage_path)
             .map_err(|e| {
                 tracing::warn!("Failed to initialize storage: {}", e);
             })
@@ -592,6 +609,7 @@ pub async fn run_dashboard(
     update_interval: u64,
     notifications: NotificationConfig,
     tls_config: Option<shared::types::ClientTlsConfig>,
+    storage_path: std::path::PathBuf,
 ) -> Result<()> {
     // Setup terminal
     enable_raw_mode()?;
@@ -601,7 +619,12 @@ pub async fn run_dashboard(
     let mut terminal = Terminal::new(backend)?;
 
     // Create app state
-    let mut app = DashboardApp::new(servers.clone(), notifications, tls_config.clone());
+    let mut app = DashboardApp::with_storage_path(
+        servers.clone(),
+        notifications,
+        tls_config.clone(),
+        &storage_path,
+    );
     app.update_interval = update_interval;
 
     connect_startup_servers(&mut terminal, &mut app, &servers, update_interval).await?;
