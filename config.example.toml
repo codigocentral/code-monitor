@@ -54,3 +54,15 @@ log_level = "warn"
 # [compose_drift]
 # enabled = true
 # silence = ["shop/worker", "legacy/*"]
+
+# Optional outbound push mode: sends each periodic audit snapshot and findings
+# via authenticated HTTP POST to a central ingest endpoint (such as
+# POST /api/v1/ingest). Disabled by default.
+# Environment overrides: CODE_MONITOR_PUSH_ENABLED, CODE_MONITOR_PUSH_URL,
+# CODE_MONITOR_PUSH_TOKEN, CODE_MONITOR_PUSH_HOST_NAME, CODE_MONITOR_PUSH_TIMEOUT.
+# [push]
+# enabled = false
+# url = "https://cloud.codemonitor.codigocentral.com.br/api/v1/ingest"
+# token = "replace-with-ingest-token"
+# host_name = "my-server"
+# timeout_seconds = 15

@@ -832,8 +832,10 @@ fn read_network_state() -> Option<shared::network::NetworkState> {
     })
 }
 
-/// Run the audit every `interval`, publishing each report to `shared`.
+/// Run the audit every `interval`, publishing each report to `shared` and,
+/// when configured, forwarding it asynchronously to the remote push endpoint.
 #[cfg(not(all(test, feature = "unit-doubles")))]
+#[allow(clippy::too_many_arguments)]
 pub fn spawn(
     monitor: Arc<crate::monitor::SystemMonitor>,
     interval: std::time::Duration,
@@ -842,10 +844,12 @@ pub fn spawn(
     jobs: Vec<shared::operations::ScheduledJobConfig>,
     compose_config: crate::collectors::compose::ComposeDriftConfig,
     shared: SharedAudit,
+    push: Option<crate::push::PushClient>,
 ) {
     tokio::spawn(async move {
         // Kept across passes: a divergence is confirmed by the next pass
         let mut compose = crate::collectors::compose::ComposeAudit::new(compose_config);
+        let push_inflight = Arc::new(tokio::sync::Semaphore::new(1));
         let mut timer = tokio::time::interval(interval);
         timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
@@ -865,9 +869,34 @@ pub fn spawn(
                 started.elapsed().as_secs_f64(),
             );
             tracing::debug!("audit pass: {} finding(s)", report.findings.len());
+            let push_report = push.as_ref().map(|_| report.clone());
             match shared.write() {
                 Ok(mut slot) => *slot = Some(report),
                 Err(e) => tracing::error!("audit: failed to publish report: {}", e),
+            }
+            if let (Some(client), Some(report)) = (push.as_ref(), push_report) {
+                match push_inflight.clone().try_acquire_owned() {
+                    Ok(permit) => {
+                        let client = client.clone();
+                        tokio::spawn(async move {
+                            let _permit = permit;
+                            if let Err(err) = client.send_report(&report).await {
+                                tracing::warn!("audit push failed: {}", err);
+                            } else {
+                                tracing::debug!(
+                                    "audit push succeeded to {}",
+                                    client.sanitized_url()
+                                );
+                            }
+                        });
+                    }
+                    Err(_) => {
+                        tracing::warn!(
+                            "audit push skipped: previous push to {} is still in flight",
+                            client.sanitized_url()
+                        );
+                    }
+                }
             }
         }
     });

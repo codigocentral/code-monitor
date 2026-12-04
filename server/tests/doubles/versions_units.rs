@@ -102,6 +102,30 @@ async fn manifest_requests_preserve_accept_auth_timeout_and_all_failure_contexts
     }
 }
 #[tokio::test]
+async fn image_is_current_when_registry_digest_is_a_later_local_alias() {
+    http::reset();
+    let (docker, state) = docker();
+    let collector = VersionsCollector::default();
+    let name = "fixture.invalid/redis:latest";
+    state.lock().unwrap().images.push_back((
+        name.into(),
+        Ok(sdk::models::ImageInspect {
+            repo_digests: Some(vec![
+                "redis@sha256:older".into(),
+                "redis@sha256:current".into(),
+            ]),
+            ..Default::default()
+        }),
+    ));
+    http::reply(Ok(digest(b"sha256:current")));
+
+    let result = collector.check_image(&docker, name).await;
+
+    assert_eq!(result.status, VersionStatus::UpToDate);
+    assert_eq!(result.local_digest.as_deref(), Some("sha256:current"));
+    assert_eq!(result.local_digest, result.remote_digest);
+}
+#[tokio::test]
 async fn comparison_skip_cache_expiry_and_poisoned_locks() {
     http::reset();
     let (docker, state) = docker();
@@ -200,14 +224,13 @@ fn parser_and_digest_fallbacks_cover_empty_references_and_nonmatching_repositori
     );
     let entries = vec!["other@sha256:1".into(), "repo@sha256:2".into()];
     assert_eq!(
-        VersionsCollector::extract_local_digest(Some(&entries), "unit"),
-        Some("sha256:1".into())
+        VersionsCollector::extract_local_digests(Some(&entries), "unit"),
+        ["sha256:1"]
     );
-    assert_eq!(
-        VersionsCollector::extract_local_digest(Some(&["malformed".into()]), "unit"),
-        None
+    assert!(
+        VersionsCollector::extract_local_digests(Some(&["malformed".into()]), "unit").is_empty()
     );
-    let _ = VersionsCollector::extract_local_digest(
+    let _ = VersionsCollector::extract_local_digests(
         Some(&["malformed".into(), "repo@sha256:2".into()]),
         "repo",
     );

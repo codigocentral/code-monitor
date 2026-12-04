@@ -334,24 +334,24 @@ impl VersionsCollector {
         ))
     }
 
-    /// Extract the local digest from Docker inspect RepoDigests
-    pub fn extract_local_digest(repo_digests: Option<&[String]>, repo: &str) -> Option<String> {
-        let digests = repo_digests?;
-        if digests.is_empty() {
-            return None;
+    /// Select the Docker RepoDigests associated with the requested repository.
+    fn extract_local_digests(repo_digests: Option<&[String]>, repo: &str) -> Vec<String> {
+        let digests = repo_digests.unwrap_or_default();
+        let candidates: Vec<_> = digests
+            .iter()
+            .filter_map(|item| item.split_once('@'))
+            .filter(|(repository, _)| repository.ends_with(repo) || repo.ends_with(repository))
+            .map(|(_, digest)| digest.to_owned())
+            .collect();
+        if candidates.is_empty() {
+            return digests
+                .first()
+                .and_then(|item| item.split_once('@'))
+                .map(|(_, digest)| digest.to_owned())
+                .into_iter()
+                .collect();
         }
-
-        // Try to match the specific repository name
-        for item in digests {
-            if let Some((r, dig)) = item.split_once('@') {
-                if r.ends_with(repo) || repo.ends_with(r) {
-                    return Some(dig.to_string());
-                }
-            }
-        }
-
-        // Otherwise return the first available digest
-        digests[0].split_once('@').map(|(_, dig)| dig.to_string())
+        candidates
     }
 
     /// Compare the local digest with the registry's for the same tag.
@@ -364,13 +364,15 @@ impl VersionsCollector {
         registry: &str,
         repository: &str,
         tag: &str,
-        local_digest: Option<&str>,
+        local_digests: &[String],
     ) -> (VersionStatus, Option<String>, Option<String>) {
-        let Some(local) = local_digest else {
+        if local_digests.is_empty() {
             return (VersionStatus::LocalBuild, None, None);
-        };
+        }
         match self.fetch_remote_digest(registry, repository, tag).await {
-            Ok(remote) if remote == local => (VersionStatus::UpToDate, Some(remote), None),
+            Ok(remote) if local_digests.contains(&remote) => {
+                (VersionStatus::UpToDate, Some(remote), None)
+            }
             Ok(remote) => (VersionStatus::Drifted, Some(remote), None),
             Err(err) => {
                 warn!("Failed to query registry for {}: {}", image_ref, err);
@@ -409,23 +411,27 @@ impl VersionsCollector {
         }
 
         // Inspect image locally to read RepoDigests
-        let local_digest = match docker.inspect_image(image_ref).await {
-            Ok(inspect) => Self::extract_local_digest(inspect.repo_digests.as_deref(), &repository),
+        let local_digests = match docker.inspect_image(image_ref).await {
+            Ok(inspect) => {
+                Self::extract_local_digests(inspect.repo_digests.as_deref(), &repository)
+            }
             Err(e) => {
                 debug!("Failed to inspect image {} locally: {}", image_ref, e);
-                None
+                Vec::new()
             }
         };
 
         let (status, remote_digest, error) = self
-            .digest_status(
-                image_ref,
-                &registry,
-                &repository,
-                &tag,
-                local_digest.as_deref(),
-            )
+            .digest_status(image_ref, &registry, &repository, &tag, &local_digests)
             .await;
+
+        // Docker can associate several manifest digests with the same local image.
+        // Report the matching digest when the requested tag is already present.
+        let local_digest = remote_digest
+            .as_ref()
+            .filter(|digest| local_digests.contains(digest))
+            .cloned()
+            .or_else(|| local_digests.into_iter().next());
 
         // The registry answered for this tag: a pinned one may still be behind
         let (status, latest_tag, error) = if remote_digest.is_some() {
@@ -599,23 +605,18 @@ mod tests {
     }
 
     #[test]
-    fn test_extract_local_digest() {
+    fn test_extract_local_digests() {
         let digests = vec![
-            "library/redis@sha256:1111111111111111111111111111111111111111111111111111111111111111"
-                .to_string(),
+            "library/redis@sha256:older".to_string(),
+            "other@sha256:unrelated".to_string(),
+            "redis@sha256:current".to_string(),
         ];
-        let dig = VersionsCollector::extract_local_digest(Some(&digests), "library/redis");
         assert_eq!(
-            dig.as_deref(),
-            Some("sha256:1111111111111111111111111111111111111111111111111111111111111111")
+            VersionsCollector::extract_local_digests(Some(&digests), "library/redis"),
+            ["sha256:older", "sha256:current"]
         );
-
-        let empty: Vec<String> = Vec::new();
-        assert_eq!(
-            VersionsCollector::extract_local_digest(Some(&empty), "redis"),
-            None
-        );
-        assert_eq!(VersionsCollector::extract_local_digest(None, "redis"), None);
+        assert!(VersionsCollector::extract_local_digests(Some(&[]), "redis").is_empty());
+        assert!(VersionsCollector::extract_local_digests(None, "redis").is_empty());
     }
 }
 

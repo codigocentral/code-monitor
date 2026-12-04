@@ -115,6 +115,7 @@ mod config;
 mod health;
 mod metrics;
 mod monitor;
+mod push;
 mod scheduled;
 mod service;
 mod tls;
@@ -359,8 +360,24 @@ async fn main() -> Result<()> {
 
     info!("gRPC server listening on {}", addr);
 
-    // Periodic audit feeding /metrics: only useful when the HTTP server runs
-    let audit = if !args.no_health && args.audit_interval > 0 {
+    // Optional outbound push mode (disabled by default)
+    let push_client = match push::PushClient::from_config(&config.push) {
+        Ok(Some(client)) => {
+            info!("Push mode enabled -> {}", client.sanitized_url());
+            Some(client)
+        }
+        Ok(None) => None,
+        Err(e) => {
+            warn!(
+                "Push mode disabled due to invalid or incomplete configuration: {}",
+                e
+            );
+            None
+        }
+    };
+
+    // Periodic audit feeding /metrics, /findings, /snapshot, and optional push mode
+    let audit = if (!args.no_health || push_client.is_some()) && args.audit_interval > 0 {
         let shared = audit::new_shared();
         #[cfg(not(all(test, feature = "unit-doubles")))]
         audit::spawn(
@@ -371,9 +388,17 @@ async fn main() -> Result<()> {
             config.scheduled_jobs.clone(),
             config.compose_drift.clone(),
             shared.clone(),
+            push_client,
         );
+        #[cfg(all(test, feature = "unit-doubles"))]
+        let _ = push_client;
         Some(shared)
     } else {
+        if push_client.is_some() && args.audit_interval == 0 {
+            warn!(
+                "Push mode is configured, but --audit-interval is 0; no snapshots will be pushed"
+            );
+        }
         None
     };
 

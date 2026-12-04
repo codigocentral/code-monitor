@@ -53,9 +53,100 @@ pub struct Config {
     /// Image version checks against the registries
     #[serde(default)]
     pub image_versions: ImageVersionsConfig,
+    /// Optional outbound HTTP push configuration
+    #[serde(default)]
+    pub push: PushConfig,
     /// TLS configuration
     #[serde(default)]
     pub tls: Option<TlsConfig>,
+}
+
+/// `[push]`: optional outbound HTTP push mode for forwarding periodic audit
+/// snapshots to a central ingest endpoint (such as `POST /api/v1/ingest`).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PushConfig {
+    /// Whether push mode is active (default: false)
+    pub enabled: bool,
+    /// Destination ingest URL (must use `http://` or `https://`)
+    pub url: Option<String>,
+    /// Authentication token sent in the `X-Ingest-Token` header.
+    /// Overridden by `CODE_MONITOR_PUSH_TOKEN` (or `CODE_MONITOR_INGEST_TOKEN`).
+    pub token: Option<String>,
+    /// Host name reported in the push payload (defaults to OS hostname)
+    pub host_name: Option<String>,
+    /// HTTP request timeout in seconds (default: 15)
+    pub timeout_seconds: u64,
+}
+
+impl std::fmt::Debug for PushConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PushConfig")
+            .field("enabled", &self.enabled)
+            .field("url", &self.url)
+            .field("token", &self.token.as_ref().map(|_| "[REDACTED]"))
+            .field("host_name", &self.host_name)
+            .field("timeout_seconds", &self.timeout_seconds)
+            .finish()
+    }
+}
+
+impl Default for PushConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            url: None,
+            token: None,
+            host_name: None,
+            timeout_seconds: Self::DEFAULT_TIMEOUT_SECONDS,
+        }
+    }
+}
+
+impl PushConfig {
+    pub const DEFAULT_TIMEOUT_SECONDS: u64 = 15;
+    pub const MAX_TIMEOUT_SECONDS: u64 = 300;
+
+    pub fn validate(&self) -> Result<()> {
+        if !(1..=Self::MAX_TIMEOUT_SECONDS).contains(&self.timeout_seconds) {
+            anyhow::bail!(
+                "push.timeout_seconds must be between 1 and {} (got {})",
+                Self::MAX_TIMEOUT_SECONDS,
+                self.timeout_seconds
+            );
+        }
+        if let Some(ref url) = self.url {
+            validate_push_url(url)?;
+        }
+        if let Some(ref host_name) = self.host_name {
+            if host_name.trim().is_empty() {
+                anyhow::bail!("push.host_name must not be empty when configured");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Validate a push ingest URL, requiring an explicit `http://` or `https://`
+/// scheme and a non-empty host.
+pub fn validate_push_url(raw: &str) -> Result<reqwest::Url> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        anyhow::bail!("push.url must not be empty");
+    }
+    let parsed = reqwest::Url::parse(trimmed)
+        .map_err(|_| anyhow::anyhow!("push.url must be a valid http:// or https:// URL"))?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        scheme => anyhow::bail!(
+            "push.url must use http:// or https:// (got '{}://')",
+            scheme
+        ),
+    }
+    if parsed.host_str().is_none_or(str::is_empty) {
+        anyhow::bail!("push.url must include a host");
+    }
+    Ok(parsed)
 }
 
 /// `[image_versions]`: how container images are checked against registries
@@ -243,6 +334,7 @@ impl Default for Config {
             compose_drift: Default::default(),
             tls_certificate_dirs: Vec::new(),
             image_versions: ImageVersionsConfig::default(),
+            push: PushConfig::default(),
             tls: None,
         }
     }
@@ -304,6 +396,42 @@ impl Config {
         if let Ok(v) = std::env::var("CODE_MONITOR_COMPOSE_SILENCE") {
             self.add_compose_silences(&v);
         }
+        if let Ok(v) = std::env::var("CODE_MONITOR_PUSH_ENABLED") {
+            self.push.enabled = v == "1" || v.eq_ignore_ascii_case("true");
+        }
+        if let Ok(v) = std::env::var("CODE_MONITOR_PUSH_URL") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                self.push.url = Some(trimmed.to_string());
+            }
+        }
+        if let Some(token) = std::env::var("CODE_MONITOR_PUSH_TOKEN")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .or_else(|| {
+                std::env::var("CODE_MONITOR_INGEST_TOKEN")
+                    .ok()
+                    .filter(|v| !v.trim().is_empty())
+            })
+        {
+            self.push.token = Some(token.trim().to_string());
+        }
+        if let Some(host_name) = std::env::var("CODE_MONITOR_PUSH_HOST_NAME")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .or_else(|| {
+                std::env::var("CODE_MONITOR_HOST_NAME")
+                    .ok()
+                    .filter(|v| !v.trim().is_empty())
+            })
+        {
+            self.push.host_name = Some(host_name.trim().to_string());
+        }
+        if let Ok(v) = std::env::var("CODE_MONITOR_PUSH_TIMEOUT") {
+            if let Ok(n) = v.trim().parse() {
+                self.push.timeout_seconds = n;
+            }
+        }
     }
 
     /// Append the comma-separated entries of `list` to `[compose_drift]
@@ -353,6 +481,7 @@ impl Config {
             anyhow::bail!("invalid disk thresholds");
         }
         self.image_versions.validate()?;
+        self.push.validate()?;
         self.validate_scheduled_jobs()?;
         const VALID_LEVELS: [&str; 5] = ["trace", "debug", "info", "warn", "error"];
         if !VALID_LEVELS.contains(&self.log_level.as_str()) {
@@ -547,6 +676,7 @@ mod tests {
             compose_drift: Default::default(),
             tls_certificate_dirs: Vec::new(),
             image_versions: ImageVersionsConfig::default(),
+            push: PushConfig::default(),
             tls: None,
         };
 
@@ -785,6 +915,13 @@ mod tests {
                 skip_patterns: vec!["registry.example.com/".to_string()],
                 ..Default::default()
             },
+            push: PushConfig {
+                enabled: true,
+                url: Some("https://ingest.example.com/api/v1/ingest".to_string()),
+                token: Some("push-roundtrip-token".to_string()),
+                host_name: Some("web-node-01".to_string()),
+                timeout_seconds: 25,
+            },
             tls: Some(TlsConfig {
                 cert_path: "/etc/ssl/server.crt".to_string(),
                 key_path: "/etc/ssl/server.key".to_string(),
@@ -810,6 +947,14 @@ mod tests {
             loaded.image_versions.skip_patterns,
             ["registry.example.com/"]
         );
+        assert!(loaded.push.enabled);
+        assert_eq!(
+            loaded.push.url.as_deref(),
+            Some("https://ingest.example.com/api/v1/ingest")
+        );
+        assert_eq!(loaded.push.token.as_deref(), Some("push-roundtrip-token"));
+        assert_eq!(loaded.push.host_name.as_deref(), Some("web-node-01"));
+        assert_eq!(loaded.push.timeout_seconds, 25);
         assert!(loaded.tls.is_some());
 
         let tls = loaded.tls.unwrap();
@@ -1177,6 +1322,151 @@ mod tests {
             config.validate().unwrap_err().to_string(),
             "tls.key_path must not be empty when TLS is configured"
         );
+    }
+
+    #[test]
+    fn test_push_config_defaults_and_toml_parsing() {
+        let defaults = PushConfig::default();
+        assert!(!defaults.enabled);
+        assert!(defaults.url.is_none());
+        assert!(defaults.token.is_none());
+        assert!(defaults.host_name.is_none());
+        assert_eq!(defaults.timeout_seconds, 15);
+        assert!(defaults.validate().is_ok());
+
+        let parsed: PushConfig = toml::from_str(
+            r#"
+            enabled = true
+            url = "https://cloud.codemonitor.example/api/v1/ingest"
+            token = "toml-secret-token"
+            host_name = "app-prod-01"
+            timeout_seconds = 30
+            "#,
+        )
+        .unwrap();
+        assert!(parsed.enabled);
+        assert_eq!(
+            parsed.url.as_deref(),
+            Some("https://cloud.codemonitor.example/api/v1/ingest")
+        );
+        assert_eq!(parsed.token.as_deref(), Some("toml-secret-token"));
+        assert_eq!(parsed.host_name.as_deref(), Some("app-prod-01"));
+        assert_eq!(parsed.timeout_seconds, 30);
+        assert!(parsed.validate().is_ok());
+
+        // Debug output must never leak the push token.
+        let debug_repr = format!("{parsed:?}");
+        assert!(!debug_repr.contains("toml-secret-token"));
+        assert!(debug_repr.contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn test_push_config_env_overrides_toml_values() {
+        let _env = env_guard();
+        let temp_file = NamedTempFile::new().unwrap();
+        let path = temp_file.path();
+
+        fs::write(
+            path,
+            r#"
+update_interval_seconds = 5
+max_clients = 100
+enable_authentication = true
+log_level = "warn"
+access_token = "local-access-token"
+
+[push]
+enabled = false
+url = "https://from-file.example/api/v1/ingest"
+token = "file-token"
+host_name = "file-host"
+timeout_seconds = 10
+"#,
+        )
+        .unwrap();
+
+        std::env::set_var("CODE_MONITOR_PUSH_ENABLED", "true");
+        std::env::set_var(
+            "CODE_MONITOR_PUSH_URL",
+            "https://from-env.example/api/v1/ingest",
+        );
+        std::env::set_var("CODE_MONITOR_PUSH_TOKEN", "env-push-secret");
+        std::env::set_var("CODE_MONITOR_PUSH_HOST_NAME", "env-host");
+        std::env::set_var("CODE_MONITOR_PUSH_TIMEOUT", "20");
+
+        let loaded = Config::load(path).unwrap();
+
+        std::env::remove_var("CODE_MONITOR_PUSH_ENABLED");
+        std::env::remove_var("CODE_MONITOR_PUSH_URL");
+        std::env::remove_var("CODE_MONITOR_PUSH_TOKEN");
+        std::env::remove_var("CODE_MONITOR_PUSH_HOST_NAME");
+        std::env::remove_var("CODE_MONITOR_PUSH_TIMEOUT");
+
+        assert!(loaded.push.enabled);
+        assert_eq!(
+            loaded.push.url.as_deref(),
+            Some("https://from-env.example/api/v1/ingest")
+        );
+        assert_eq!(loaded.push.token.as_deref(), Some("env-push-secret"));
+        assert_eq!(loaded.push.host_name.as_deref(), Some("env-host"));
+        assert_eq!(loaded.push.timeout_seconds, 20);
+    }
+
+    #[test]
+    fn test_push_config_ingest_token_env_fallback() {
+        let _env = env_guard();
+        std::env::remove_var("CODE_MONITOR_PUSH_TOKEN");
+        std::env::remove_var("CODE_MONITOR_PUSH_HOST_NAME");
+        std::env::set_var("CODE_MONITOR_INGEST_TOKEN", "fallback-ingest-tok");
+        std::env::set_var("CODE_MONITOR_HOST_NAME", "fallback-host");
+
+        let mut config = Config::default();
+        config.apply_env_overrides();
+
+        std::env::remove_var("CODE_MONITOR_INGEST_TOKEN");
+        std::env::remove_var("CODE_MONITOR_HOST_NAME");
+
+        assert_eq!(config.push.token.as_deref(), Some("fallback-ingest-tok"));
+        assert_eq!(config.push.host_name.as_deref(), Some("fallback-host"));
+    }
+
+    #[test]
+    fn test_push_config_validation_rejects_unsafe_urls_and_bad_timeouts() {
+        for bad_url in [
+            "",
+            "   ",
+            "ftp://ingest.example/api/v1/ingest",
+            "file:///etc/passwd",
+            "not-a-url",
+            "https://",
+        ] {
+            let cfg = PushConfig {
+                enabled: true,
+                url: Some(bad_url.to_string()),
+                ..Default::default()
+            };
+            assert!(
+                cfg.validate().is_err(),
+                "expected error for url={bad_url:?}"
+            );
+        }
+
+        for bad_timeout in [0, PushConfig::MAX_TIMEOUT_SECONDS + 1] {
+            let cfg = PushConfig {
+                timeout_seconds: bad_timeout,
+                ..Default::default()
+            };
+            assert!(
+                cfg.validate().is_err(),
+                "expected error for timeout={bad_timeout}"
+            );
+        }
+
+        let blank_host = PushConfig {
+            host_name: Some("   ".to_string()),
+            ..Default::default()
+        };
+        assert!(blank_host.validate().is_err());
     }
 }
 
