@@ -23,6 +23,61 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400&family=Sora:wght@600;700&display=swap">
 <link rel="stylesheet" href="../assets/site.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Code Monitor",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Linux, macOS, Windows",
+      "softwareVersion": "0.3.0",
+      "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "url": "https://codemonitor.codigocentral.com.br/pt/",
+      "downloadUrl": "https://github.com/codigocentral/code-monitor/releases/latest",
+      "codeRepository": "https://github.com/codigocentral/code-monitor",
+      "description": "Monitoramento de servidores leve e código aberto em Rust, com agente pequeno, painel no terminal, achados objetivos e /metrics Prometheus.",
+      "offers": [
+        {
+          "@type": "Offer",
+          "name": "Community (Código aberto)",
+          "price": "0",
+          "priceCurrency": "BRL"
+        },
+        {
+          "@type": "Offer",
+          "name": "Auditoria de Servidores (até 5 servidores)",
+          "price": "1497",
+          "priceCurrency": "BRL"
+        },
+        {
+          "@type": "Offer",
+          "name": "Monitoramento contínuo (por servidor/mês)",
+          "price": "49",
+          "priceCurrency": "BRL"
+        }
+      ],
+      "publisher": {
+        "@id": "https://codigocentral.com.br/#organization"
+      }
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://codigocentral.com.br/#organization",
+      "name": "Código Central",
+      "url": "https://codigocentral.com.br/",
+      "sameAs": [
+        "https://github.com/codigocentral/code-monitor",
+        "https://www.linkedin.com/company/73215845",
+        "https://www.youtube.com/@diogocostadev",
+        "https://www.instagram.com/diogocostadev",
+        "https://x.com/diogocostadev"
+      ]
+    }
+  ]
+}
+</script>
 </head>
 <body>
 
@@ -38,7 +93,7 @@
       <a href="#planos">Planos</a>
       <a href="https://github.com/codigocentral/code-monitor">GitHub</a>
       <a class="idioma" href="../" hreflang="en" lang="en">EN</a>
-      <a class="botao botao--primario botao--compacto" href="#instalar">Instalar</a>
+      <a class="botao botao--primario botao--compacto" href="#instalar" data-track-event="code_monitor_install_click" data-track-label="header_instalar">Instalar</a>
     </nav>
   </div>
 </header>
@@ -52,8 +107,8 @@
       <h1>Saiba o que há de errado nos seus servidores antes dos seus usuários.</h1>
       <p class="lead">Um agente pequeno, em Rust, em cada servidor; um painel no terminal para todos eles; e verificações que dão nome ao problema: um banco exposto, um certificado prestes a vencer, uma unit que não para de falhar.</p>
       <div class="botoes">
-        <a class="botao botao--primario" href="#instalar">Instale com uma linha</a>
-        <a class="botao botao--secundario" href="https://github.com/codigocentral/code-monitor">Ver no GitHub</a>
+        <a class="botao botao--primario" href="#instalar" data-track-event="code_monitor_install_click" data-track-label="hero_instalar">Instale com uma linha</a>
+        <a class="botao botao--secundario" href="https://github.com/codigocentral/code-monitor" data-track-event="code_monitor_github_click" data-track-label="hero_github_pt">Ver no GitHub</a>
       </div>
       <p class="nota">Linux, macOS e Windows · v0.3.0 · AGPL-3.0</p>
     </div>
@@ -169,7 +224,24 @@
 <span class="p">$ </span>monitor-client</pre>
       </article>
     </div>
-    <p class="depois">No Windows, no PowerShell como Administrador: <code>iwr https://github.com/codigocentral/code-monitor/releases/latest/download/install.ps1 -UseB | iex</code>. O agente escuta na porta 50051; ligue o TLS na configuração e deixe-o numa rede privada ou VPN. Os binários de cada sistema estão na <a href="https://github.com/codigocentral/code-monitor/releases/latest">página de versões</a>.</p>
+    <p class="depois">No Windows, no PowerShell como Administrador: <code>iwr https://github.com/codigocentral/code-monitor/releases/latest/download/install.ps1 -UseB | iex</code>. O agente escuta na porta 50051; ligue o TLS na configuração e deixe-o numa rede privada ou VPN. Os binários de cada sistema estão na <a href="https://github.com/codigocentral/code-monitor/releases/latest" data-track-event="code_monitor_install_click" data-track-label="releases_page_pt">página de versões</a>.</p>
+    <div class="prova-real" aria-label="Uso em produção e números do GitHub">
+      <div>
+        <p class="rotulo">Em produção</p>
+        <h3>Criado e usado todos os dias na frota própria da Código Central.</h3>
+        <p class="depois" style="margin-top: 10px;">O Code Monitor roda em produção nos servidores Linux da própria Código Central, vigiando instâncias PostgreSQL, containers Docker, portas expostas e renovação de certificados TLS. Os números ao lado vêm direto da API do GitHub.</p>
+      </div>
+      <div class="prova-real__metricas">
+        <div class="prova-real__item">
+          <b id="cm-gh-stars">1 estrela</b>
+          <span>repositório no GitHub (ao vivo)</span>
+        </div>
+        <div class="prova-real__item">
+          <b id="cm-gh-downloads">34 downloads</b>
+          <span>releases no GitHub (ao vivo)</span>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -179,34 +251,46 @@
       <p class="rotulo">Planos</p>
       <h2>Grátis para os seus servidores. Pago quando o time precisar de mais.</h2>
     </div>
+    <article class="auditoria-card">
+      <div>
+        <span class="selo selo--disponivel">Disponível agora · Auditoria</span>
+        <h3>Auditoria de Servidores + Monitoramento Assistido</h3>
+        <p>Instalamos o Code Monitor nos seus servidores, auditamos portas expostas, renovação TLS, containers e bancos de dados, entregamos relatório priorizado de correções e mantemos a vigilância contínua.</p>
+      </div>
+      <div class="auditoria-card__preco">
+        <div class="auditoria-card__valor">R$ 1.497 <small>auditoria completa para até 5 servidores</small></div>
+        <p class="auditoria-card__mensal">+ R$ 49 / servidor / mês para monitoramento contínuo</p>
+        <a class="botao botao--primario botao--compacto" href="mailto:contato@codigocentral.com.br?subject=Code%20Monitor%20-%20Auditoria%20de%20Servidores%20(R%24%201.497)" data-track-event="code_monitor_audit_click" data-meta-event="Lead" data-track-label="audit_1497_pt">Contratar auditoria</a>
+      </div>
+    </article>
     <div class="planos">
       <article class="plano plano--livre">
         <span class="selo selo--disponivel">Disponível</span>
         <h3>Community</h3>
         <div class="plano__preco">Grátis <small>AGPL-3.0</small></div>
         <ul><li>Agente e painel no terminal</li><li>Todas as verificações e achados</li><li>Alertas no Discord, Slack e webhook</li><li>Prometheus <code>/metrics</code></li><li>Servidores ilimitados</li></ul>
-        <a class="botao botao--primario botao--compacto" href="#instalar">Instalar agora</a>
+        <a class="botao botao--primario botao--compacto" href="#instalar" data-track-event="code_monitor_install_click" data-track-label="plan_community_instalar">Instalar agora</a>
       </article>
       <article class="plano">
         <span class="selo selo--produto">Em breve</span>
         <h3>Pro</h3>
         <div class="plano__preco">No seu servidor <small>Por servidor</small></div>
         <ul><li>Tudo do Community</li><li>Painel web com histórico longo</li><li>Usuários, papéis e login único</li><li>Relatórios</li></ul>
-        <a class="botao botao--secundario botao--compacto" href="mailto:contato@codigocentral.com.br?subject=Code%20Monitor%20Pro%20-%20Lista%20de%20espera">Entrar na lista</a>
+        <a class="botao botao--secundario botao--compacto" href="mailto:contato@codigocentral.com.br?subject=Code%20Monitor%20Pro%20-%20Lista%20de%20espera" data-track-event="code_monitor_waitlist_click" data-meta-event="Lead" data-track-label="waitlist_pro_pt">Entrar na lista</a>
       </article>
       <article class="plano">
         <span class="selo selo--produto">Em breve</span>
         <h3>Cloud</h3>
         <div class="plano__preco">Hospedado por nós <small>Por servidor</small></div>
         <ul><li>Tudo do Pro</li><li>Você só instala o agente</li></ul>
-        <a class="botao botao--secundario botao--compacto" href="mailto:contato@codigocentral.com.br?subject=Code%20Monitor%20Cloud%20-%20Lista%20de%20espera">Entrar na lista</a>
+        <a class="botao botao--secundario botao--compacto" href="mailto:contato@codigocentral.com.br?subject=Code%20Monitor%20Cloud%20-%20Lista%20de%20espera" data-track-event="code_monitor_waitlist_click" data-meta-event="Lead" data-track-label="waitlist_cloud_pt">Entrar na lista</a>
       </article>
       <article class="plano">
         <span class="selo selo--produto">Sob consulta</span>
         <h3>Enterprise</h3>
         <div class="plano__preco">Sob medida <small>Contrato anual</small></div>
         <ul><li>Tudo do Pro ou Cloud</li><li>Suporte com SLA</li><li>Instalação assistida</li><li>Ambiente isolado</li><li>Contrato sob medida</li></ul>
-        <a class="botao botao--secundario botao--compacto" href="mailto:contato@codigocentral.com.br?subject=Code%20Monitor%20Enterprise">Falar com a equipe</a>
+        <a class="botao botao--secundario botao--compacto" href="mailto:contato@codigocentral.com.br?subject=Code%20Monitor%20Enterprise" data-track-event="code_monitor_waitlist_click" data-meta-event="Lead" data-track-label="enterprise_pt">Falar com a equipe</a>
       </article>
     </div>
     <p class="depois">Os planos pagos entram conforme ficarem prontos; os preços finais serão definidos no lançamento. Veja o <a href="https://github.com/codigocentral/code-monitor/blob/main/docs/editions.md">guia de edições</a> ou escreva para <a href="mailto:contato@codigocentral.com.br">contato@codigocentral.com.br</a>.</p>
@@ -218,8 +302,8 @@
     <p class="rotulo">Comece hoje</p>
     <h2>Coloque o agente em um servidor e veja o que ele encontra.</h2>
     <div class="botoes">
-      <a class="botao botao--primario" href="#instalar">Instale com uma linha</a>
-      <a class="botao botao--secundario" href="https://github.com/codigocentral/code-monitor">Ler o código</a>
+      <a class="botao botao--primario" href="#instalar" data-track-event="code_monitor_install_click" data-track-label="final_instalar">Instale com uma linha</a>
+      <a class="botao botao--secundario" href="https://github.com/codigocentral/code-monitor" data-track-event="code_monitor_github_click" data-track-label="final_github_pt">Ler o código</a>
     </div>
   </div>
 </section>
@@ -238,11 +322,25 @@
       <a href="https://github.com/codigocentral/code-monitor/blob/main/docs/editions.md">Edições</a>
       <a href="https://github.com/codigocentral/code-monitor/blob/main/LICENSE">Licença</a>
       <a href="https://github.com/codigocentral/code-monitor/blob/main/SECURITY.md">Segurança</a>
+      <a href="https://www.linkedin.com/company/73215845" rel="noopener noreferrer">LinkedIn</a>
+      <a href="https://www.youtube.com/@diogocostadev" rel="noopener noreferrer">YouTube</a>
+      <a href="https://www.instagram.com/diogocostadev" rel="noopener noreferrer">Instagram</a>
+      <a href="https://x.com/diogocostadev" rel="noopener noreferrer">X</a>
+      <a href="privacidade/">Privacidade</a>
       <a href="https://www.codigocentral.com.br">codigocentral.com.br</a>
     </nav>
     <span>© 2026 Código Central</span>
   </div>
 </footer>
 
+<aside id="cookie-banner" class="cookie-banner" aria-label="Preferências de cookies" hidden>
+  <p>Carregamos pixels de medição e anúncios (Google Analytics 4, Meta Pixel e LinkedIn Insight) somente se você autorizar. Veja nossa <a href="privacidade/">Política de Privacidade</a>.</p>
+  <div class="cookie-banner__acoes">
+    <button type="button" id="cookie-reject" class="cookie-banner__btn">Recusar</button>
+    <button type="button" id="cookie-accept" class="cookie-banner__btn cookie-banner__btn--primario">Aceitar</button>
+  </div>
+</aside>
+
+<script src="../assets/site.js" defer></script>
 </body>
 </html>
