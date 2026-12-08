@@ -1,0 +1,29 @@
+# Code Monitor
+
+> Lightweight open-source server monitoring written in Rust by Código Central. One ~15 MB agent per server, a single terminal dashboard for your fleet, and actionable findings instead of noisy percentages.
+
+## Summary
+- Website (EN): https://codemonitor.codigocentral.com.br/
+- Website (PT-BR): https://codemonitor.codigocentral.com.br/pt/
+- GitHub Repository: https://github.com/codigocentral/code-monitor
+- Releases: https://github.com/codigocentral/code-monitor/releases/latest
+- License: AGPL-3.0 (Community edition)
+- Publisher: Código Central (https://codigocentral.com.br/)
+
+## What it monitors
+- System CPU, memory, swap, disk, and Linux kernel Pressure Stall Information (PSI).
+- Docker containers (health checks, restart loops, missing memory limits, image drift).
+- PostgreSQL and MariaDB (sizes, connections, idle sessions, ALTER SYSTEM overrides).
+- TLS certificates (warnings at 21 days, critical at 7 days, renewal verification).
+- Exposed listening ports and externally reachable databases.
+- Prometheus `/metrics`, `/health`, and `/ready` endpoints.
+
+## Plans & Managed Server Audit
+- Community (Open Source, AGPL-3.0): Free, unlimited servers, agent + terminal dashboard + Discord/Slack/webhook alerts + Prometheus `/metrics`.
+- Server Audit & Assisted Setup: R$ 1.497 for up to 5 servers (one-time setup and security/health audit) and R$ 49/server/month for continuous monitoring.
+- Pro (Self-hosted) & Cloud (Hosted by Código Central): Coming soon, waitlist open at contato@codigocentral.com.br.
+- Enterprise: Custom annual contract with SLA, assisted installation, and isolated environment.
+
+## Privacy
+- English: https://codemonitor.codigocentral.com.br/privacy/
+- Português: https://codemonitor.codigocentral.com.br/pt/privacidade/

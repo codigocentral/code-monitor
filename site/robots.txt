@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://codemonitor.codigocentral.com.br/sitemap.xml
